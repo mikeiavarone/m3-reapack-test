@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<index version="1" name="M3 Tools Test">
+  <category name="M3 Scripts">
+    <reapack name="M3_TEST_ReaPack Testing Script.lua" type="script" desc="M3 ReaPack Testing Script">
+      <metadata><description><![CDATA[{\rtf1\ansi\deff0{\fonttbl{\f0 \fswiss Helvetica;}}\f0\pard A harmless test package for trying out the M3 ReaPack repository. It opens a window that reports whether the install worked. Needs ReaImGui 0.10 or newer.\par}]]></description></metadata>
+      <version name="1.0.0" author="M3" time="2026-11-30T18:00:56Z">
+        <changelog><![CDATA[First test release.]]></changelog>
+        <source main="main" file="M3 Test/M3_TEST_ReaPack Testing Script.lua" hash="12205e1bb3f3f1ec74495df1e0437bfd21d2964c11197a64948d035b4b1d3ee736c5">https://github.com/mikeiavarone/m3-reapack-test/raw/f83a8f9182478e3dc149de7b1b2ad70f86121b64/M3%20Scripts/M3%20Test/M3_TEST_ReaPack%20Testing%20Script.lua</source>
+        <source file="_Lib/M3_UI.lua" hash="122050c16e1668c7e9249e1de4f2e7174c9aa3684ed9f11a8b0adf8cc657578ad2bd">https://github.com/mikeiavarone/m3-reapack-test/raw/f83a8f9182478e3dc149de7b1b2ad70f86121b64/M3%20Scripts/_Lib/M3_UI.lua</source>
+        <source file="_Lib/fonts/Inter-Regular.ttf" hash="122040d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82">https://github.com/mikeiavarone/m3-reapack-test/raw/f83a8f9182478e3dc149de7b1b2ad70f86121b64/M3%20Scripts/_Lib/fonts/Inter-Regular.ttf</source>
+        <source file="_Lib/fonts/Inter-SemiBold.ttf" hash="122078a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3">https://github.com/mikeiavarone/m3-reapack-test/raw/f83a8f9182478e3dc149de7b1b2ad70f86121b64/M3%20Scripts/_Lib/fonts/Inter-SemiBold.ttf</source>
+        <source file="_Lib/fonts/OFL.txt" hash="1220262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a">https://github.com/mikeiavarone/m3-reapack-test/raw/f83a8f9182478e3dc149de7b1b2ad70f86121b64/M3%20Scripts/_Lib/fonts/OFL.txt</source>
+      </version>
+    </reapack>
+  </category>
+</index>
