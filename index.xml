@@ -11,6 +11,14 @@
         <source file="_Lib/fonts/Inter-SemiBold.ttf" hash="122078a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3">https://github.com/mikeiavarone/m3-reapack-test/raw/f83a8f9182478e3dc149de7b1b2ad70f86121b64/M3%20Scripts/_Lib/fonts/Inter-SemiBold.ttf</source>
         <source file="_Lib/fonts/OFL.txt" hash="1220262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a">https://github.com/mikeiavarone/m3-reapack-test/raw/f83a8f9182478e3dc149de7b1b2ad70f86121b64/M3%20Scripts/_Lib/fonts/OFL.txt</source>
       </version>
+      <version name="1.0.1" author="M3" time="2026-11-30T18:03:38Z">
+        <changelog><![CDATA[Update test: this version arrived through Synchronize packages.]]></changelog>
+        <source main="main" file="M3 Test/M3_TEST_ReaPack Testing Script.lua" hash="1220c15ed411ae86557fc61ffd8c5e7d5701951622dae21f7f8a64bb51b97fb2621c">https://github.com/mikeiavarone/m3-reapack-test/raw/709ba2588bee4d541245b209365e2882ba336fc2/M3%20Scripts/M3%20Test/M3_TEST_ReaPack%20Testing%20Script.lua</source>
+        <source file="_Lib/M3_UI.lua" hash="122050c16e1668c7e9249e1de4f2e7174c9aa3684ed9f11a8b0adf8cc657578ad2bd">https://github.com/mikeiavarone/m3-reapack-test/raw/709ba2588bee4d541245b209365e2882ba336fc2/M3%20Scripts/_Lib/M3_UI.lua</source>
+        <source file="_Lib/fonts/Inter-Regular.ttf" hash="122040d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82">https://github.com/mikeiavarone/m3-reapack-test/raw/709ba2588bee4d541245b209365e2882ba336fc2/M3%20Scripts/_Lib/fonts/Inter-Regular.ttf</source>
+        <source file="_Lib/fonts/Inter-SemiBold.ttf" hash="122078a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3">https://github.com/mikeiavarone/m3-reapack-test/raw/709ba2588bee4d541245b209365e2882ba336fc2/M3%20Scripts/_Lib/fonts/Inter-SemiBold.ttf</source>
+        <source file="_Lib/fonts/OFL.txt" hash="1220262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a">https://github.com/mikeiavarone/m3-reapack-test/raw/709ba2588bee4d541245b209365e2882ba336fc2/M3%20Scripts/_Lib/fonts/OFL.txt</source>
+      </version>
     </reapack>
   </category>
 </index>
