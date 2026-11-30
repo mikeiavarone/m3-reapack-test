@@ -1,8 +1,8 @@
 -- @description M3 ReaPack Testing Script
 -- @author M3
--- @version 1.0.0
+-- @version 1.0.1
 -- @changelog
---   First test release.
+--   Update test: this version arrived through Synchronize packages.
 -- @about
 --   A harmless test package for trying out the M3 ReaPack repository.
 --   It opens a window that reports whether the install worked: the version,
@@ -19,8 +19,8 @@
   In this repo it sits in "M3 Scripts In Development" and finds _Lib in M3 Scripts.
 --]]
 local r = reaper
-local VERSION = "1.0.0"
-local NOTE = "First test release."  -- change with each test version, so an update is visible
+local VERSION = "1.0.1"
+local NOTE = "Update test: this version arrived through Synchronize packages."  -- change with each test version, so an update is visible
 local title = "ReaPack Testing Script"
 
 local script = debug.getinfo(1, "S").source:sub(2)
