@@ -1,0 +1,37 @@
+-- M3 scripts that have been released to coworkers through ReaPack.
+-- Send Feedback offers only these in its script menu, after "General / Other".
+-- Add a script here when the user releases it (see the release protocol in
+-- docs/research/M3 ReaPack Sharing). Paths are relative to the M3 Scripts folder.
+-- 2026-12-03: every tool in the group folders, for the first beta round.
+return {
+  "M3 Setup/M3_Setup_Batch Color Markers.lua",
+  "M3 Setup/M3_Setup_Create Spaced Markers.lua",
+  "M3 Setup/M3_Setup_Markers Generator with Headers and Spacers.lua",
+  "M3 Setup/M3_Setup_Markers Generator.lua",
+  "M3 Edit/M3_Edit_Combine Render Selected Items to New Item.lua",
+  "M3 Edit/M3_Edit_Toggle Low Pass Filter for Beginning and Ending Fades.lua",
+  "M3 Edit/M3_Edit_Toggle Low Pass Filter for Beginning Fade.lua",
+  "M3 Edit/M3_Edit_Toggle Low Pass Filter for Ending Fade.lua",
+  "M3 Edit/M3_Edit_Trim Items to Active Take.lua",
+  "M3 Organize/M3_Organize_Append Selected Items Name with Track Name.lua",
+  "M3 Organize/M3_Organize_Delete Parent Track MIDI Item if Children Tracks are Empty.lua",
+  "M3 Organize/M3_Organize_Move or Copy Items to Markers.lua",
+  "M3 Organize/M3_Organize_Move Selected Color Items to Same Colored Folder.lua",
+  "M3 Organize/M3_Organize_Move Selected Items To Fewest Tracks - Separate Muted Items.lua",
+  "M3 Organize/M3_Organize_Move Selected Items To Fewest Tracks.lua",
+  "M3 Organize/M3_Organize_Sort Selected Items by Color.lua",
+  "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Continuous Downward.lua",
+  "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Loop Within First and Last Item.lua",
+  "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Separate Muted Items Continuous Downward.lua",
+  "M3 Render/M3_Render_Multiple Preset Render.lua",
+  "M3 Focus/M3_Focus_Pomodoro Timer.lua",
+  "M3 Focus/M3_Focus_Project Health Monitor.lua",
+  "M3 Focus/M3_Focus_To Do List.lua",
+  "M3 MIDI/M3_MIDI_Duplicate Selected Notes.lua",
+  "M3 MIDI/M3_MIDI_Piano Roll.lua",
+  "M3 MIDI/M3_MIDI_Toggle Draw Mode.lua",
+  "M3 Hub/M3_Hub_Check for Updates.lua",
+  "M3 Hub/M3_Hub_Dev Updates Log.lua",
+  "M3 Hub/M3_Hub_Scripts Overview.lua",
+  "M3 Hub/M3_Hub_Send Feedback.lua",
+}

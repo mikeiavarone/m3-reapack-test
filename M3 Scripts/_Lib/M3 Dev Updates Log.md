@@ -1,0 +1,126 @@
+# M3 Dev Updates Log
+
+What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 Hub shows this file.
+
+How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
+
+## 0.1.0 · 2026-12-03
+
+### M3 Workflow
+- First beta release: every M3 tool in one ReaPack package. Tools marked (Beta) are still being built.
+- Open M3 Scripts Overview to see every tool, its shortcut and a Run button.
+- Use Send Feedback (the speech bubble in any M3 window) to report bugs and ideas.
+
+### Scripts Overview
+- Tools that are still being built now show "(Beta)" after their name.
+
+### Dev Updates Log
+- New window in M3 Hub that lists what changed in each update.
+
+### Send Feedback
+- The script menu lists every M3 tool, after General / Other.
+
+### Project Health Monitor
+- Files outside the project folder are grouped, one warning per folder, instead of one per file.
+- The list updates by itself a second after you stop editing. Click Scan project after changing files on disk.
+- Findings about an item now have a Select item button that selects it and moves the cursor there.
+- Moved to M3 Focus (Beta).
+
+### Pomodoro Timer
+- Skipping a focus session no longer counts it toward today's total or the next long break.
+- If the computer sleeps or REAPER stalls for more than 10 minutes, the timer pauses instead of racing ahead.
+- Today's count resets at midnight while the window is open.
+
+### Toggle Low Pass Filter (Beginning, Ending, Both)
+- A mixed selection now ends up all on or all off, decided by the first selected item.
+- The Beginning Fade toggle no longer stops with an error on some items.
+
+### Combine Render Selected Items to New Item
+- Items on several tracks now combine into one mixed item.
+- A time selection no longer stretches the result.
+
+### MIDI tools
+- Toggle Draw Mode, Duplicate Selected Notes and Piano Roll moved to the new M3 MIDI group (Beta).
+
+## 2026-12-02
+
+### General
+- Scripts are sorted into groups: Setup, Edit, Organize, Render, Focus, MIDI and Hub. Your shortcuts and toolbar buttons still work.
+- Scripts Overview, Check for Updates and Send Feedback moved into M3 Hub.
+
+### To Do List
+- New: a checklist window with optional sections. One list is saved with the project, the other is the same in every project.
+- Pressing Esc to close a menu no longer closes the whole window.
+
+### Move or Copy Items to Markers
+- Renamed from Items to Marker.
+
+### Delete Parent Track MIDI Item if Children Tracks are Empty
+- Renamed from Delete Parent MIDI If Children Empty.
+
+## 2026-12-01
+
+### Move Selected Items To Fewest Tracks
+- Items keep their top-to-bottom order.
+- New version that keeps muted items apart: Move Selected Items To Fewest Tracks - Separate Muted Items.
+
+## 2026-11-30
+
+### Pomodoro Timer
+- New: a focus timer with short and long breaks, reminders, sounds and a keep-on-top pin.
+
+### Sort Selected Items By Starting Position Across Tracks
+- Crossfaded items stay together in all three staircase sorts.
+
+## 2026-11-28
+
+### Project Health Monitor
+- New: scans the project for missing media, offline FX, duplicate region names and sample-rate mismatches (Beta).
+
+## 2026-11-27
+
+### Piano Roll
+- New: a piano roll window with expression lanes, triplets, note filters and velocity ramps (Beta).
+
+## 2026-11-26
+
+### Multiple Preset Render
+- Render job presets are kept after REAPER restarts.
+- Each job's preset can be edited.
+- Checks before rendering, and a simpler window.
+
+### M3 Hub
+- New: Scripts Overview lists every M3 tool with its shortcut and a Run button.
+- New: Check for Updates, and an update notice in M3 windows.
+- New: Send Feedback, also reachable from M3 windows.
+
+### Batch Color Markers
+- Simpler controls.
+
+## 2026-11-25
+
+### Multiple Preset Render
+- Rebuilt around real REAPER render presets, with all-settings and Jobs presets.
+
+### Batch Color Markers
+- Header and demo modes, alphabetical modes and a Presets tab.
+
+### Markers Generator and Markers Generator with Headers and Spacers
+- New M3 look. Section headers ($) and subheaders (%) in Headers and Spacers.
+
+### Move Selected Items To Fewest Tracks
+- Never leaves overlapping items.
+
+### Move or Copy Items to Markers
+- New (as Items to Marker): move or copy selected items to one or several markers.
+
+## 2026-11-24
+
+### Markers Generator
+- New: Reaper Markers Generator V2 rebuilt inside REAPER, as a window.
+
+### Markers Generator with Headers and Spacers
+- New: Markers Generator plus group lines (!, @, #) and an Add spacers option, to lay out the whole session.
+
+### General
+- The M3 scripts were collected into one place, and two broken scripts were fixed.

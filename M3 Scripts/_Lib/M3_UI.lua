@@ -232,13 +232,8 @@ local function find_feedback_script()
   local directory = LIB_DIR:gsub("M3 Scripts In Development[/\\]%.%.[/\\]", "")
   local tools = directory:match("^(.*[/\\])_Lib[/\\]$")
   if not tools then return end
-  local path = tools .. "M3_Send Feedback.lua"
+  local path = tools .. "M3 Hub/M3_Hub_Send Feedback.lua"
   if file_exists(path) then return path end
-  local suite = tools:match("^(.*[/\\])M3 Scripts[/\\]$")
-  if suite then
-    path = suite .. "M3 Scripts In Development/M3_Send Feedback.lua"
-    if file_exists(path) then return path end
-  end
 end
 
 local feedback_script = find_feedback_script()
@@ -593,6 +588,15 @@ end
 ---    flags = extra ImGui window flags, e.g. ImGui.WindowFlags_TopMost to pin.
 --- Returns visible, open, clicked_icon_id. Call UI.end_window only when visible.
 --- Dragging empty space moves the window; Esc closes it.
+---
+--- popup_was_open[ctx]: whether a popup was open when the window last ended.
+--- ImGui closes a popup on Esc before begin_window runs, so the same Esc
+--- would close the window too; this remembers the popup it just closed.
+local popup_was_open = setmetatable({}, { __mode = "k" })
+local function any_popup_open(ctx)
+  return ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopupId | ImGui.PopupFlags_AnyPopupLevel)
+end
+
 function UI.begin_window(ctx, o)
   if o.fit_h then
     ImGui.SetNextWindowSize(ctx, o.fit_w, o.fit_h)
@@ -616,7 +620,8 @@ function UI.begin_window(ctx, o)
   if o.esc_closes ~= false
     and ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows)
     and not ImGui.IsAnyItemActive(ctx)
-    and not ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopupId | ImGui.PopupFlags_AnyPopupLevel)
+    and not popup_was_open[ctx]
+    and not any_popup_open(ctx)
     and ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then
     open = false
   end
@@ -630,6 +635,7 @@ function UI.begin_window(ctx, o)
 end
 
 function UI.end_window(ctx)
+  popup_was_open[ctx] = any_popup_open(ctx)
   ImGui.EndChild(ctx)
   ImGui.End(ctx)
 end

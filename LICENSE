@@ -1,0 +1,13 @@
+Copyright (c) 2026 Mike Iavarone. All rights reserved.
+
+The scripts in this repository are shared with invited beta testers for their own
+use in REAPER. You may install and use them. You may not copy, modify, redistribute,
+sublicense or sell them, in whole or in part, without written permission.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+Exception: the Inter font files in "M3 Scripts/_Lib/fonts" are licensed under the
+SIL Open Font License 1.1; see OFL.txt in that folder.

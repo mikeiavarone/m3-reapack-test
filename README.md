@@ -1,23 +1,45 @@
-# M3 Tools Test
+# M3 Workflow (beta)
 
-A test ReaPack repository with one harmless script. It exists to try out installing and updating M3 tools through ReaPack.
+REAPER scripts for setting up sessions, editing, organizing, rendering, staying focused and writing MIDI, with one shared look. This is a beta for testers: tools marked **(Beta)** are still being built, and things may change between updates.
 
 ## Install
 
-1. Install [ReaPack](https://reapack.com) and, from **Extensions > ReaPack > Browse packages**, install **ReaImGui**.
-2. Choose **Extensions > ReaPack > Import repositories...** and paste:
-   `https://github.com/mikeiavarone/m3-reapack-test/raw/main/index.xml`
-3. In **Browse packages**, search for **M3 ReaPack Testing Script**, right-click it, choose **Install**, and click **Apply**.
-4. Run **Script: M3_TEST_ReaPack Testing Script.lua** from the Action List.
+1. Install **ReaPack** if you don't have it: [reapack.com](https://reapack.com). Restart REAPER.
+2. In REAPER, choose **Extensions → ReaPack → Import repositories…** and paste this link:
 
-The window should say **Install looks good** and show the version. Use **Copy report** to send the results back.
+   ```
+   https://github.com/mikeiavarone/m3-reapack-test/raw/main/index.xml
+   ```
 
-## Update
+3. Choose **Extensions → ReaPack → Browse packages…**, search for **M3 Workflow**, right-click it and choose **Install**. Also install **ReaImGui** (and **SWS**, which Multiple Preset Render needs) if you don't have them. Click **Apply**.
+4. Open the **Action List** and search for **M3**. Start with **Script: M3_Hub_Scripts Overview.lua**: it lists every tool with what it does, its shortcut and a **Run** button. Add shortcuts or toolbar buttons for the tools you use.
 
-Choose **Extensions > ReaPack > Synchronize packages**. Run the script again and check that the version changed.
+## Updates
 
-## Remove
+- An M3 window shows **Update available** in its title bar when there's a new version. You can also run **M3_Hub_Check for Updates**.
+- To update, open **Browse packages**, right-click **M3 Workflow**, choose **Update**, then **Apply**. This updates only M3 Workflow. **Synchronize packages** works too, but it also updates everything else you've installed through ReaPack.
+- GitHub can take up to 5 minutes to show a new version. If an update you were told about is missing, choose **Refresh repositories** in Browse packages and try again.
+- **M3_Hub_Dev Updates Log** shows what changed in each update.
+- Your shortcuts and toolbar buttons keep working after an update.
 
-In **Browse packages**, right-click the package and choose **Uninstall**. Then remove the repository in **Extensions > ReaPack > Manage repositories**.
+## Feedback
 
-The Inter fonts in `M3 Scripts/_Lib/fonts/` are licensed under the SIL Open Font License (`OFL.txt`).
+Click the speech bubble in the title bar of any M3 window, or run **M3_Hub_Send Feedback**. Pick the tool (or General / Other), write what happened, and send. Sending works on macOS.
+
+## MIDI writing shortcuts (optional)
+
+**Toggle Draw Mode** (B) and **Duplicate Selected Notes** (Cmd+D) are installed in the MIDI Editor section of the Action List. For the full Ableton-style shortcut set:
+
+1. Download [M3 MIDI Writing (macOS).ReaperKeyMap](<presets/M3 MIDI Writing (macOS).ReaperKeyMap>).
+2. Back up your shortcuts first: **Actions → Show action list → Key map… → Export all…**.
+3. In the Action List, set the section to **MIDI Editor**, choose **Key map… → Import shortcuts/custom actions, ignore other sections…**, and pick the file.
+4. In the MIDI Editor section, find **M3_MIDI_Toggle Draw Mode** and **M3_MIDI_Duplicate Selected Notes** and use **Add** to give them **B** and **Cmd+D**.
+
+## Requirements
+
+- REAPER 7 on macOS. Windows and Linux aren't tested yet.
+- ReaPack and ReaImGui 0.10 or newer. SWS for Multiple Preset Render.
+
+## License
+
+© Mike Iavarone. All rights reserved. See [LICENSE](LICENSE). The Inter font in `M3 Scripts/_Lib/fonts` is under the SIL Open Font License (`OFL.txt`).
