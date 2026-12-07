@@ -33,6 +33,10 @@ Made by the publish step from the full catalog. Do not edit.
 #### M3_Edit_Combine Render Selected Items to New Item
 - **What it does:** glues a copy of the selected items into one new item. The new item goes on the topmost selected track, 0.25 s after the latest item ends. The originals are untouched and stay selected.
 
+#### M3_Edit_Pitch Mode Menu
+- **Status:** Beta
+- **What it does:** a small window for the selected audio items' pitch settings, without opening Item Properties. On top, "Preserve pitch when changing rate" and how many items are selected. On the left, Project default and each pitch algorithm (élastique, Rubber Band, Rrreeeaaa and so on); one click sets it. On the right, every option of that algorithm, with a search box for the long lists (Rubber Band has 3,888). Each click is one undo step, and the window follows the item selection while it's open.
+
 ### Organize
 
 #### M3_Organize_Sort Selected Items by Color
@@ -116,3 +120,7 @@ Made by the publish step from the full catalog. Do not edit.
 #### M3_Hub_Dev Updates Log
 
 - **What it does:** Shows what changed in the M3 scripts, one update at a time, newest first and grouped by tool. Search by tool or change. The newest update starts open.
+
+#### M3_Hub_Clean Up Old Scripts
+- **Status:** Beta
+- **What it does:** finds old M3 scripts that were installed by hand (for example, files sent before M3 Workflow was on ReaPack) and removes them: each ticked script is taken out of the Action List and its file is moved to `REAPER/M3 Old Scripts Backup/<date and time>/`. Nothing is deleted. Open it once after installing M3 Workflow.

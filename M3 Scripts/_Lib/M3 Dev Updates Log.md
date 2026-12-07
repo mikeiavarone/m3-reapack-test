@@ -4,6 +4,14 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.2.0 · 2026-12-07
+
+### Clean Up Old Scripts
+- New in M3 Hub (Beta): finds old M3 scripts you added by hand and removes them from the Action List, moving the files to a backup folder. Open it once after installing M3 Workflow through ReaPack.
+
+### Pitch Mode Menu
+- New in M3 Edit (Beta): a small window to set the pitch algorithm, its options and "Preserve pitch when changing rate" on the selected items, without opening Item Properties. Algorithms are on the left, their options on the right, with a search box for long lists.
+
 ## 0.1.0 · 2026-12-03
 
 ### M3 Workflow

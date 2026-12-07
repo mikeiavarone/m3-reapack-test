@@ -3,6 +3,7 @@
 -- Add a script here when the user releases it (see the release protocol in
 -- docs/research/M3 ReaPack Sharing). Paths are relative to the M3 Scripts folder.
 -- 2026-12-03: every tool in the group folders, for the first beta round.
+-- 2026-12-07: Pitch Mode Menu and Clean Up Old Scripts, for 0.2.0.
 return {
   "M3 Setup/M3_Setup_Batch Color Markers.lua",
   "M3 Setup/M3_Setup_Create Spaced Markers.lua",
@@ -13,6 +14,7 @@ return {
   "M3 Edit/M3_Edit_Toggle Low Pass Filter for Beginning Fade.lua",
   "M3 Edit/M3_Edit_Toggle Low Pass Filter for Ending Fade.lua",
   "M3 Edit/M3_Edit_Trim Items to Active Take.lua",
+  "M3 Edit/M3_Edit_Pitch Mode Menu.lua",
   "M3 Organize/M3_Organize_Append Selected Items Name with Track Name.lua",
   "M3 Organize/M3_Organize_Delete Parent Track MIDI Item if Children Tracks are Empty.lua",
   "M3 Organize/M3_Organize_Move or Copy Items to Markers.lua",
@@ -31,6 +33,7 @@ return {
   "M3 MIDI/M3_MIDI_Piano Roll.lua",
   "M3 MIDI/M3_MIDI_Toggle Draw Mode.lua",
   "M3 Hub/M3_Hub_Check for Updates.lua",
+  "M3 Hub/M3_Hub_Clean Up Old Scripts.lua",
   "M3 Hub/M3_Hub_Dev Updates Log.lua",
   "M3 Hub/M3_Hub_Scripts Overview.lua",
   "M3 Hub/M3_Hub_Send Feedback.lua",
