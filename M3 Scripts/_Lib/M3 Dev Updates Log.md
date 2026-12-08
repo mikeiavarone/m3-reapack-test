@@ -4,6 +4,17 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.3.0 · 2026-12-08
+
+### General
+- Hover tooltips: in Move or Copy Items to Markers, Pitch Mode Menu and Clean Up Old Scripts, hold the mouse over a button or option to see what it does. To turn them off (in every M3 window at once), click the "i" in the window's top bar.
+
+### Move or Copy Items to Markers
+- New "Top of folder" checkbox under Tracks. Select any track in a folder and the items land on that folder's first track, keeping their spacing.
+
+### Pitch Mode Menu Dropdown
+- New in M3 Edit (Beta): a quick menu at the mouse to pick the pitch algorithm or turn "Preserve pitch when changing rate" on or off for the selected items, in one click. For an algorithm's options, use Pitch Mode Menu.
+
 ## 0.2.0 · 2026-12-07
 
 ### Clean Up Old Scripts

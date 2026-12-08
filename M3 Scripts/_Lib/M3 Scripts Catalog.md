@@ -35,7 +35,11 @@ Made by the publish step from the full catalog. Do not edit.
 
 #### M3_Edit_Pitch Mode Menu
 - **Status:** Beta
-- **What it does:** a small window for the selected audio items' pitch settings, without opening Item Properties. On top, "Preserve pitch when changing rate" and how many items are selected. On the left, Project default and each pitch algorithm (élastique, Rubber Band, Rrreeeaaa and so on); one click sets it. On the right, every option of that algorithm, with a search box for the long lists (Rubber Band has 3,888). Each click is one undo step, and the window follows the item selection while it's open.
+- **What it does:** a small window for the selected audio items' pitch settings, without opening Item Properties. On top, "Preserve pitch when changing rate" and how many items are selected. On the left, Project default and each pitch algorithm (élastique, Rubber Band, Rrreeeaaa and so on); one click sets it. On the right, every option of that algorithm, with a search box for the long lists (Rubber Band has 3,888). Each click is one undo step, and the window follows the item selection while it's open. Hover tooltips explain Preserve pitch, Project default and the search box (switch in the top bar).
+
+#### M3_Edit_Pitch Mode Menu Dropdown
+- **Status:** Beta
+- **What it does:** a quick menu at the mouse for the selected audio items: "Preserve pitch when changing rate", Project default and each pitch algorithm, one click each, plus "More options in Item Properties...". An item already on the chosen algorithm keeps its option; others get the first. For a specific option, use Pitch Mode Menu (the window).
 
 ### Organize
 
@@ -123,4 +127,4 @@ Made by the publish step from the full catalog. Do not edit.
 
 #### M3_Hub_Clean Up Old Scripts
 - **Status:** Beta
-- **What it does:** finds old M3 scripts that were installed by hand (for example, files sent before M3 Workflow was on ReaPack) and removes them: each ticked script is taken out of the Action List and its file is moved to `REAPER/M3 Old Scripts Backup/<date and time>/`. Nothing is deleted. Open it once after installing M3 Workflow.
+- **What it does:** finds old M3 scripts that were installed by hand (for example, files sent before M3 Workflow was on ReaPack) and removes them: each ticked script is taken out of the Action List and its file is moved to `REAPER/M3 Old Scripts Backup/<date and time>/`. Nothing is deleted. Open it once after installing M3 Workflow. Hover tooltips explain the tick boxes, Open Backup Folder and Set Shortcut (switch in the top bar).

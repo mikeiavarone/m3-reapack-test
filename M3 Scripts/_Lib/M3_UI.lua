@@ -491,6 +491,32 @@ function UI.icon_button(ctx, id, icon, opts)
   return clicked and not opts.disabled
 end
 
+--- Hover tooltips that explain a control. One switch for every M3 window:
+--- ExtState M3_UI/tooltips ("0" = off; on by default), read once a frame by
+--- the top bar, so switching it in one window changes them all. A window opened
+--- with tips = true (or that has called UI.tip) gets the switch, an "i" icon,
+--- in its top bar.
+local TIP_SECTION, TIP_KEY = "M3_UI", "tooltips"
+local tips_on = true
+local has_tips = setmetatable({}, { __mode = "k" })
+
+function UI.tooltips_on()
+  return reaper.GetExtState(TIP_SECTION, TIP_KEY) ~= "0"
+end
+
+function UI.set_tooltips(on)
+  reaper.SetExtState(TIP_SECTION, TIP_KEY, on and "1" or "0", true)
+  tips_on = on
+end
+
+--- Call right after a control: shows text while it's hovered, if tooltips are on.
+function UI.tip(ctx, text)
+  has_tips[ctx] = true
+  if tips_on and text and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_ForTooltip) then
+    ImGui.SetTooltip(ctx, text)
+  end
+end
+
 function UI.update_monitor(path)
   local directory = debug.getinfo(1, "S").source:match("@(.+[/\\])")
   local ok, updates = pcall(dofile, directory .. "M3_Updates.lua")
@@ -519,6 +545,15 @@ local function draw_topbar(ctx, o)
     if UI.icon_button(ctx, "##m3_feedback", "feedback", { size = bsize, tip = "Send Feedback" }) then
       local source = o.title or "General / Other"
       reaper.defer(function() open_feedback(source) end)
+    end
+  end
+  tips_on = UI.tooltips_on()
+  if o.tips or has_tips[ctx] then
+    bx = bx - bsize - 4
+    ImGui.SetCursorScreenPos(ctx, bx, by)
+    if UI.icon_button(ctx, "##m3_tooltips", "info", { size = bsize, selected = tips_on,
+        tip = tips_on and "Tooltips on: click to turn them off" or "Tooltips off: click to turn them on" }) then
+      UI.set_tooltips(not tips_on)
     end
   end
   for i = #(o.icons or {}), 1, -1 do
@@ -585,6 +620,7 @@ end
 ---    panel to fit, so the footer always shows).
 ---    update_monitor = the optional callback from UI.update_monitor.
 ---    feedback = false hides the Send Feedback icon in the feedback window itself.
+---    tips = true shows the tooltips switch (for windows that use UI.tip).
 ---    flags = extra ImGui window flags, e.g. ImGui.WindowFlags_TopMost to pin.
 --- Returns visible, open, clicked_icon_id. Call UI.end_window only when visible.
 --- Dragging empty space moves the window; Esc closes it.
@@ -979,7 +1015,8 @@ end
 
 --- Segmented control: "Dark | Light | Custom". Returns the clicked index when
 --- it differs from `selected`, else nil. w: total width (default: fit text).
-function UI.segmented(ctx, id, options, selected, w)
+--- tips (optional): one hover tooltip per option (UI.tip).
+function UI.segmented(ctx, id, options, selected, w, tips)
   ImGui.PushID(ctx, id)
   local h = ImGui.GetFrameHeight(ctx)
   local x0, y0 = ImGui.GetCursorScreenPos(ctx)
@@ -1001,6 +1038,7 @@ function UI.segmented(ctx, id, options, selected, w)
     ImGui.SetCursorScreenPos(ctx, cx, y0)
     if ImGui.InvisibleButton(ctx, "##seg" .. i, widths[i], h) and i ~= selected then result = i end
     local hovered = ImGui.IsItemHovered(ctx)
+    if tips and tips[i] then UI.tip(ctx, tips[i]) end
     local sel = i == selected
     if sel then
       ImGui.DrawList_AddRectFilled(dl, cx + 2, y0 + 2, cx + widths[i] - 2, y0 + h - 2, T.raised, 4)

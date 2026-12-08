@@ -343,6 +343,7 @@ local function draw_row(row)
   ImGui.PushID(ctx, row.path)
   ImGui.PushTextWrapPos(ctx, 0)
   local changed, value = UI.checkbox(ctx, "##tick", row.ticked)
+  UI.tip(ctx, "Tick to remove this old copy. Its file moves to a backup folder; nothing is deleted.")
   if changed then row.ticked = value end
   -- A checkbox label can't wrap, so the name is separate text that also ticks the row.
   ImGui.SameLine(ctx, 32)
@@ -376,6 +377,7 @@ local function draw_result()
     if r.CF_ShellExecute and UI.button(ctx, "Open Backup Folder") then
       action = function() r.CF_ShellExecute(result.backup) end
     end
+    if r.CF_ShellExecute then UI.tip(ctx, "Open the folder the removed files were moved to.") end
   end
   for index, lost in ipairs(result.lost) do
     ImGui.TextWrapped(ctx, lost.key .. " ran the old version of " .. tool_name(lost.row) .. ".")
@@ -384,6 +386,7 @@ local function draw_result()
         r.DoActionShortcutDialog(r.GetMainHwnd(), r.SectionFromUniqueID(0), lost.command, -1)
       end
     end
+    UI.tip(ctx, "Give " .. lost.key .. " to the current version of " .. tool_name(lost.row) .. ".")
   end
   UI.divider(ctx)
   return action
@@ -408,7 +411,7 @@ local function loop()
   local action
   UI.push_theme(ctx)
   local visible, open = UI.begin_window(ctx, {
-    title = "Clean Up Old Scripts", id = title, w = 680, h = 640, min_w = 460, min_h = 320, fixed = true,
+    title = "Clean Up Old Scripts", id = title, w = 680, h = 640, min_w = 460, min_h = 320, fixed = true, tips = true,
   })
   if visible then
     local chosen = {}

@@ -1,5 +1,5 @@
 --[[
-  M3_Organize_Move or Copy Items to Markers v1.1.1
+  M3_Organize_Move or Copy Items to Markers v1.2
   (named "Items to Marker" until 2026-12-02)
   Moves or copies the selected items to a marker you pick from a list, or
   copies them to several markers at once.
@@ -20,7 +20,9 @@
       offset instead of its start.
     - Tracks: "Same tracks" keeps every item on its track. "Selected track"
       puts the top item on the first selected track, and the others keep
-      their distance from it (in tracks).
+      their distance from it (in tracks). "Top of folder" puts the top item on
+      the first track in the selected track's folder instead
+      (a selected folder track uses its own first child).
     - Copies are independent: new GUIDs, unpooled MIDI, and their own item
       groups. The copies end up selected, so you can copy again from them.
     - Before it moves or copies, it checks the destination tracks: if the
@@ -34,6 +36,7 @@
       moved to the bottom right, next to the done message (one line, not two).
     v1.1.1 (2026-11-25): the window no longer scrolls as a whole; only the
       marker list does, sized to fit, so the footer and its messages always show.
+    v1.2 (2026-12-07): "Top of folder" (the selected track's folder).
 
   Tests: "_Tests/M3_Organize_Move or Copy Items to Markers Tests.lua" (plain Lua 5.4). With the global
   M3_ITEMS_TO_MARKER_CORE set, the file returns its core and opens no window;
@@ -227,12 +230,32 @@ M.copies_text = copies_text
 
 M.BEFORE_ZERO = "Some items would start before the project start"
 
+--- The top-most child track of the selected track's folder (1-based), or nil
+--- and why. depths: each track's I_FOLDERDEPTH, in track order. A folder
+--- track that's selected uses its own first child; any other track uses the
+--- first child of the folder it's in.
+function M.top_child(depths, sel)
+  if not sel then return nil, "Select a track in the destination folder" end
+  if (depths[sel] or 0) == 1 then return sel + 1 end
+  local level = {}
+  local l = 0
+  for i = 1, sel do
+    level[i] = l
+    l = l + (depths[i] or 0)
+  end
+  for j = sel - 1, 1, -1 do
+    if level[j] < level[sel] then return j + 1 end
+  end
+  return nil, "The selected track isn't in a folder"
+end
+
 --- Plans a move or copy.
 --- items:  { {pos=, len=, snap=, track= (1-based index), locked=}, ... }
 --- target: the marker's position (seconds)
 --- o:      align ("start" | "snap"), tracks ("same" | "selected"),
 ---         sel_track (1-based index of the first selected track, or nil),
----         track_count, mode ("move" | "copy")
+---         sel_problem (what to say when sel_track is nil), track_count,
+---         mode ("move" | "copy")
 --- Returns { delta=, track_shift=, moves = { {pos=, track=}, ... } (same
 --- order as items), track_count = distinct destination tracks }, problem.
 --- The plan is returned even when there's a problem (to show the summary).
@@ -254,7 +277,7 @@ function M.plan(items, target, o)
   local problem
   if o.tracks == "selected" then
     if not o.sel_track then
-      problem = "Select the destination track"
+      problem = o.sel_problem or "Select the destination track"
     else
       plan.track_shift = o.sel_track - top
     end
@@ -572,6 +595,15 @@ function M.first_selected_track(proj)
   return math.floor(reaper.GetMediaTrackInfo_Value(tr, "IP_TRACKNUMBER"))
 end
 
+--- Every track's I_FOLDERDEPTH, for M.top_child.
+function M.read_depths(proj)
+  local depths = {}
+  for i = 0, reaper.CountTracks(proj) - 1 do
+    depths[i + 1] = math.floor(reaper.GetMediaTrackInfo_Value(reaper.GetTrack(proj, i), "I_FOLDERDEPTH"))
+  end
+  return depths
+end
+
 --- What M.find_overlaps_multi needs: the items that stay put on each
 --- destination track of the plans (a move leaves its own items' old places
 --- free), and those tracks' names. Returns existing, names.
@@ -730,6 +762,7 @@ local st = {
   align = ext_get("align", "start"),        -- "start" | "snap"
   tracks = ext_get("tracks", "same"),       -- "same" | "selected"
   regions = ext_get("regions", "0") == "1",
+  top_child = ext_get("top_child", "0") == "1",   -- top-most child of the selected track's folder
   select_copies = ext_get("select_copies", "1") == "1",
   picked = ext_get("picked", ""),           -- M.marker_key of the marker Move uses
   picks = M.picks_from_string(ext_get("picks", "")),   -- Copy: every picked marker
@@ -761,6 +794,7 @@ local function save()
   reaper.SetExtState(EXT_SECTION, "align", st.align, true)
   reaper.SetExtState(EXT_SECTION, "tracks", st.tracks, true)
   reaper.SetExtState(EXT_SECTION, "regions", st.regions and "1" or "0", true)
+  reaper.SetExtState(EXT_SECTION, "top_child", st.top_child and "1" or "0", true)
   reaper.SetExtState(EXT_SECTION, "select_copies", st.select_copies and "1" or "0", true)
   reaper.SetExtState(EXT_SECTION, "picked", st.picked, true)
   reaper.SetExtState(EXT_SECTION, "picks", M.picks_to_string(st.picks), true)
@@ -813,9 +847,14 @@ local function current(proj)
     local i = M.find_key(all, st.picked)
     ms = i and { all[i] } or {}
   end
+  local tracks, sel_track, sel_problem = st.tracks, M.first_selected_track(proj), nil
+  if st.top_child then
+    tracks = "selected"
+    sel_track, sel_problem = M.top_child(M.read_depths(proj), sel_track)
+  end
   local targets, problem, totals = M.plan_multi(items, ms, {
-    align = st.align, tracks = st.tracks, mode = st.mode,
-    sel_track = M.first_selected_track(proj),
+    align = st.align, tracks = tracks, mode = st.mode,
+    sel_track = sel_track, sel_problem = sel_problem,
     track_count = reaper.CountTracks(proj),
   })
   return items, ms, targets, problem, totals
@@ -911,21 +950,36 @@ end
 local function draw_options()
   local col = 72
   UI.section(ctx, "Action")
-  local r = UI.segmented(ctx, "mode", { "Move", "Copy" }, st.mode == "copy" and 2 or 1, 180)
+  local r = UI.segmented(ctx, "mode", { "Move", "Copy" }, st.mode == "copy" and 2 or 1, 180, {
+    "Move the selected items to one marker.",
+    "Copy the selected items to one or more markers. The originals stay where they are." })
   if r then st.mode = r == 2 and "copy" or "move"; save() end
   if st.mode == "copy" then
     ImGui.SameLine(ctx, nil, 16)
     local ch, v = UI.checkbox(ctx, "Select the copies", st.select_copies)
+    UI.tip(ctx, "After copying, select the copies instead of the originals, so you can copy again from them.")
     if ch then st.select_copies = v; save() end
   end
 
   UI.section(ctx, "Options")
   UI.label(ctx, "Align", col)
-  r = UI.segmented(ctx, "align", { "Item start", "Snap offset" }, index_of(M.ALIGN, st.align), 240)
+  r = UI.segmented(ctx, "align", { "Item start", "Snap offset" }, index_of(M.ALIGN, st.align), 240, {
+    "The earliest item's start lands on the marker.",
+    "The earliest item's snap offset lands on the marker." })
   if r then st.align = M.ALIGN[r]; save() end
   UI.label(ctx, "Tracks", col)
-  r = UI.segmented(ctx, "tracks", { "Same tracks", "Selected track" }, index_of(M.TRACKS, st.tracks), 240)
-  if r then st.tracks = M.TRACKS[r]; save() end
+  -- The checkbox below picks the track itself, so Same/Selected is greyed out.
+  if st.top_child then ImGui.BeginDisabled(ctx) end
+  r = UI.segmented(ctx, "tracks", { "Same tracks", "Selected track" }, index_of(M.TRACKS, st.tracks), 240, {
+    "Each item stays on its own track.",
+    "The top item goes to the first selected track; the others keep their distance below it." })
+  if st.top_child then ImGui.EndDisabled(ctx) end
+  if r and not st.top_child then st.tracks = M.TRACKS[r]; save() end
+  UI.label(ctx, "", col)
+  local ch, v = UI.checkbox(ctx, "Top of folder", st.top_child)
+  UI.tip(ctx, "Put the top item on the first track in the selected track's folder.\n"
+    .. "If the selected track is a folder, its own first track. The other items keep their spacing.")
+  if ch then st.top_child = v; save() end
 end
 
 local function draw_marker_list(proj, shown, shown_keys, list_h)
@@ -965,6 +1019,7 @@ local function draw_marker_list(proj, shown, shown_keys, list_h)
   end
   ImGui.SameLine(ctx, nil, 10)
   local chr, v = UI.checkbox(ctx, "Regions", st.regions)
+  UI.tip(ctx, "List regions too, not just markers.")
   if chr then st.regions = v; save() end
 
   ImGui.Dummy(ctx, 0, 2)
@@ -1129,7 +1184,7 @@ local function loop()
   UI.push_theme(ctx)
   local visible, open = UI.begin_window(ctx, {
     update_monitor = update_monitor,
-    title = SCRIPT_NAME, id = SCRIPT_TITLE,
+    title = SCRIPT_NAME, id = SCRIPT_TITLE, tips = true,
     context = tab and ("%s (tab %d)"):format(name, tab) or name,
     w = 520, h = 640, min_w = 440, min_h = 520, fixed = true,
   })

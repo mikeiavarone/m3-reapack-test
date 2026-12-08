@@ -175,6 +175,7 @@ local function algorithm_column(takes, mode)
   if UI.nav_item(ctx, "##default", "Project default", mode == DEFAULT) and mode ~= DEFAULT then
     edit(takes, { value = DEFAULT, name = "Project default" })
   end
+  UI.tip(ctx, "Use the pitch mode set in File > Project Settings.")
   for _, entry in ipairs(modes) do
     if UI.nav_item(ctx, "##mode" .. entry.mode, entry.name, mode == entry.mode) and mode ~= entry.mode then
       edit(takes, { mode = entry.mode, name = entry.name })
@@ -199,6 +200,7 @@ local function options_column(takes, mode, submode)
   if #all > 12 then
     ImGui.SetNextItemWidth(ctx, -1)
     local changed, text = ImGui.InputTextWithHint(ctx, "##search", "Search options", search)
+    UI.tip(ctx, "Type words from an option's name, in any order.")
     if changed then search, scroll_to = text, true end
   end
   local key = mode .. "\0" .. search
@@ -242,6 +244,7 @@ local function body()
   local mode, submode = M.decode(value)
 
   if UI.checkbox(ctx, "Preserve pitch when changing rate", preserve) then edit(takes, PRESERVE) end
+  UI.tip(ctx, "Keep the pitch the same when an item's playback rate changes.\nThe algorithm below does the stretching.")
   local note = #takes .. (#takes == 1 and " item" or " items") .. (mixed and ", settings differ (showing the first)" or "")
   ImGui.SameLine(ctx)
   local x = ImGui.GetCursorPosX(ctx)
@@ -264,7 +267,7 @@ local function frame()
   UI.push_theme(ctx)
   UI.push_font(ctx, "regular", UI.size.font)
   local visible, open = UI.begin_window(ctx, {
-    id = title, title = "Pitch Mode", w = 640, h = 460, min_w = 480, min_h = 300,
+    id = title, title = "Pitch Mode", w = 640, h = 460, min_w = 480, min_h = 300, tips = true,
   })
   if visible then
     body()
