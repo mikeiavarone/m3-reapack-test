@@ -4,6 +4,24 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.4.0 · 2026-12-10
+
+### Markers Generator and Markers Generator with Headers and Spacers
+- They remember your setup for each project. After you add markers, open the window again in the same project and your pasted assets, counts and options are back, so you can fix a mistake without pasting everything again.
+- New **Delete & Replace Current Markers** button, next to Add Markers to Project. It deletes every marker already in the project (regions stay) and adds the new ones in one step. It asks first and tells you how many markers it will delete, and one Undo brings the old ones back. Handy for fixing markers you made earlier, or for a session that came with markers already in it.
+
+### Floating Notes (new, beta)
+- A notepad and thought inbox for REAPER, in the Focus group. Type a thought and press Cmd/Ctrl+Enter to capture it. You can tag and categorize thoughts, archive them, search them, keep a free scratchpad, and export to Markdown. Notes can belong to the project or be the same everywhere.
+
+### Pomodoro Timer
+- Three new actions for shortcuts and toolbar buttons: "Pomodoro Timer - Start or Pause" (its button stays lit while the timer runs), "Pomodoro Timer - Reset" and "Pomodoro Timer - Skip". Start or Pause opens the timer if it's closed.
+- New setting **Focus only (no breaks)**, under Durations: each focus session is followed straight by the next one. Turn it on during a break and the timer goes straight back to focus.
+
+### Multiple Preset Render
+- The Directory is now saved in each project, so every project remembers its own render folder. (It used to be one folder for all of REAPER.)
+- Click the arrow on the Output Files or Last Render heading to fold the file list away, and again to bring it back.
+- Two new options under the jobs: "Close this window when done" closes the window once every file is written, and "Open render folder when done" opens the folder the files went to.
+
 ## 0.3.0 · 2026-12-08
 
 ### General

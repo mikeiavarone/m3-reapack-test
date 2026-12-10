@@ -1,5 +1,5 @@
 --[[
-  M3_Multiple Preset Render v2.2.1
+  M3_Multiple Preset Render v2.3
   Renders the project several times in a row, each job with its own render
   preset (the ones saved in REAPER's Render window) and its own folder.
   Example: job 1 video -> Bounced Files/Video, job 2 stereo WAV -> Bounced Files/Audio.
@@ -18,6 +18,9 @@
       project's render settings are put back exactly as they were, and the
       window lists the files each job wrote.
 
+  v2.3 (2026-12-09): the Directory is saved in each project (it was one for
+  all of REAPER); the file lists fold up; "Close this window when done" and
+  "Open render folder when done" options (under the jobs, above the file list).
   v2.2.1 (2026-11-25): a clear message, instead of a Lua error, when the _Lib
   folder isn't next to the script (e.g. a coworker got only the .lua file).
   v2.2 (2026-11-25): Jobs presets: named job lists in a dropdown; picking one
@@ -474,6 +477,22 @@ end
 function M.file_name(path) return (tostring(path):match("([^/\\]+)$")) or path end
 function M.folder_of(path) return (tostring(path):match("^(.*)[/\\][^/\\]*$")) or "" end
 
+--- The folder to open after a render: the one folder every written file is
+--- in, else the destination.
+function M.results_folder(results, dest)
+  local folder
+  for _, r in ipairs(results or {}) do
+    for _, f in ipairs(r.files) do
+      if f.exists then
+        local dir = M.folder_of(f.path)
+        if folder and dir ~= folder then return dest end
+        folder = dir
+      end
+    end
+  end
+  return folder or dest
+end
+
 if rawget(_G, "M3_MULTIPLE_PRESET_RENDER_CORE") then return M end
 
 ----------------------------------------------------------------------
@@ -708,23 +727,45 @@ local all_list, format_list, output_list = {}, {}, {}
 local saved_jobs = reaper.GetExtState(EXT_SECTION, "jobs")
 -- A bare v1 header on disk can be the remains of a truncated job list.
 local jobs = saved_jobs ~= "v1" and M.parse_jobs(saved_jobs) or M.default_jobs()
-local dest = reaper.GetExtState(EXT_SECTION, "dest")
+-- The Directory is saved in each project (ProjExtState), read every frame so
+-- it follows the active project tab.
+local dest = ""
+local ui
+local options = {
+  files_open = reaper.GetExtState(EXT_SECTION, "files_open") ~= "0",
+  close_when_done = reaper.GetExtState(EXT_SECTION, "close_when_done") == "1",
+  open_when_done = reaper.GetExtState(EXT_SECTION, "open_when_done") == "1",
+}
+local function save_options()
+  reaper.SetExtState(EXT_SECTION, "files_open", options.files_open and "1" or "0", true)
+  reaper.SetExtState(EXT_SECTION, "close_when_done", options.close_when_done and "1" or "0", true)
+  reaper.SetExtState(EXT_SECTION, "open_when_done", options.open_when_done and "1" or "0", true)
+end
+local function read_dest(proj)
+  local _, d = reaper.GetProjExtState(proj, EXT_SECTION, "dest")
+  dest = d or ""
+end
+local function set_dest(proj, d)
+  dest = d
+  reaper.SetProjExtState(proj, EXT_SECTION, "dest", d)   -- marks the project as changed
+  if ui then ui.targets = nil end
+end
 local sets = M.parse_sets(reaper.GetExtState(EXT_SECTION, "sets")) or {}
 local set_sel = reaper.GetExtState(EXT_SECTION, "set_selected")   -- job preset name, or ""
 if not M.find_set(sets, set_sel) then set_sel = "" end
 
-local ui = {
+ui = {
   popup = nil, popup_pending = false,
   results = nil,         -- after a render: M.render_jobs' result
   targets = nil,         -- "Check output files": M.plan_targets' result
   run = false,           -- render at the start of the next frame
   toast = nil, toast_until = 0,
   name_buf = "",         -- the name field in Save As / Rename
+  close = false,         -- close the window after this frame (Close this window when done)
 }
 
 local function save()
   reaper.SetExtState(EXT_SECTION, "jobs", M.serialize_jobs(jobs), true)
-  reaper.SetExtState(EXT_SECTION, "dest", dest, true)
   reaper.SetExtState(EXT_SECTION, "set_selected", set_sel, true)
   ui.targets = nil
 end
@@ -860,6 +901,10 @@ local function do_render()
   ui.toast = missing == 0 and ("Done: %s written."):format(plural(written, "file"))
     or ("%s written, %d missing (canceled?)."):format(plural(written, "file"), missing)
   ui.toast_until = reaper.time_precise() + 6
+  if options.open_when_done and written > 0 then
+    M.open_folder(M.results_folder(res, active_dest(proj)))
+  end
+  if options.close_when_done and missing == 0 then ui.close = true end
 end
 
 local function render_clicked()
@@ -896,10 +941,10 @@ local function browse_dest(proj)
   local start = active_dest(proj)
   if reaper.JS_Dialog_BrowseForFolder then
     local rv, folder = reaper.JS_Dialog_BrowseForFolder("Choose the destination folder", start)
-    if rv == 1 and folder and folder ~= "" then dest = folder; save() end
+    if rv == 1 and folder and folder ~= "" then set_dest(proj, folder) end
   else
     local rv, file = reaper.GetUserFileNameForRead(start, "Pick any file inside the destination folder", "")
-    if rv then dest = M.folder_of(file); save() end
+    if rv then set_dest(proj, M.folder_of(file)) end
   end
 end
 
@@ -996,7 +1041,8 @@ local function draw_destination(proj)
   local bh = ImGui.GetFrameHeight(ctx)
   ImGui.SetNextItemWidth(ctx, avail - 90 - bh - 16)
   local changed, v = ImGui.InputTextWithHint(ctx, "##dest", "Defaults to Bounced Files if left blank", dest)
-  if changed then dest = v; save() end
+  if changed then set_dest(proj, v) end
+  UI.tip(ctx, "Where the jobs render to. Saved in this project, so each project keeps its own.")
   ImGui.SameLine(ctx)
   if UI.button(ctx, "Browse\u{2026}", 90) then browse_dest(proj) end
   ImGui.SameLine(ctx)
@@ -1219,8 +1265,36 @@ local function draw_jobs(proj)
   end
 end
 
+--- A section heading with a chevron that folds the file list under it.
+--- Clicking the chevron or the label toggles it.
+local function files_heading(label, right, right_col)
+  ImGui.Dummy(ctx, 0, 4)
+  local x0, y0 = ImGui.GetCursorScreenPos(ctx)
+  local avail = ImGui.GetContentRegionAvail(ctx)
+  local text = tostring(label):upper()
+  local tw, th = UI.text_size(ctx, text, "bold", UI.size.title)
+  local icon = th + 2
+  if ImGui.InvisibleButton(ctx, "##fold_files", icon + 6 + tw, th) then
+    options.files_open = not options.files_open
+    save_options()
+  end
+  local hovered = ImGui.IsItemHovered(ctx)
+  UI.tip(ctx, options.files_open and "Hide the file list." or "Show the file list.")
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local col = hovered and T.text or T.text_dim
+  UI.draw_icon(dl, options.files_open and "chevron_down" or "chevron_right", x0 + icon / 2, y0 + th / 2,
+    icon * 0.6, col)
+  UI.draw_text(ctx, dl, "bold", UI.size.title, x0 + icon + 6, y0, col, text)
+  if right and right ~= "" then
+    local rw, rh = UI.text_size(ctx, right, "regular", UI.size.small)
+    UI.draw_text(ctx, dl, "regular", UI.size.small, x0 + avail - rw, y0 + (th - rh) / 2,
+      right_col or T.text_faint, right)
+  end
+end
+
 --- One list row per file: the file name, its job's folder, and a tag.
 local function draw_file_rows(id, groups, tag_for)
+  if not options.files_open then return end
   local rows = {}
   for _, r in ipairs(groups) do
     for _, f in ipairs(r.files) do rows[#rows + 1] = { r = r, f = f } end
@@ -1247,8 +1321,9 @@ local function draw_files(proj)
     for _, r in ipairs(ui.results) do
       for _, f in ipairs(r.files) do total = total + 1; if f.exists then written = written + 1 end end
     end
-    section_heading("Last render", ("%d of %s written \u{00B7} click a file to open its folder")
-      :format(written, plural(total, "file")), written < total and T.error or nil)
+    files_heading("Last render", ("%d of %s written%s"):format(written, plural(total, "file"),
+      options.files_open and " \u{00B7} click a file to open its folder" or ""),
+      written < total and T.error or nil)
     draw_file_rows("##results", ui.results, function(f)
       if f.exists then return "written", T.ok end
       return "missing", T.error
@@ -1257,8 +1332,8 @@ local function draw_files(proj)
     return
   end
 
-  section_heading("Output files")
   if not ui.targets then
+    section_heading("Output files")
     if UI.button(ctx, "Check Output Files") then
       local directory = active_dest(proj)
       local _, problem = M.check_jobs(jobs, P, directory)
@@ -1283,6 +1358,7 @@ local function draw_files(proj)
   for _, r in ipairs(ui.targets) do
     for _, f in ipairs(r.files) do n = n + 1; if f.exists and not f.conflict then ex = ex + 1 end end
   end
+  files_heading("Output files")
   if n == 0 then
     UI.text_faint(ctx, "No files would be created. Check what your jobs are set to render.")
     UI.text_faint(ctx, "For jobs that render selected items or tracks, make a selection in REAPER and check again.")
@@ -1300,6 +1376,19 @@ local function draw_files(proj)
     return "new", nil
   end)
   if UI.footer_link(ctx, "Hide", true) then ui.targets = nil end
+end
+
+--- After-render options, under the jobs and above the file list.
+local function draw_when_done()
+  ImGui.Dummy(ctx, 0, 2)
+  local c1, v1 = UI.checkbox(ctx, "Close this window when done", options.close_when_done)
+  if c1 then options.close_when_done = v1; save_options() end
+  UI.tip(ctx, "Close this window after a render that wrote every file.")
+  ImGui.SameLine(ctx, 0, 18)
+  local c2, v2 = UI.checkbox(ctx, "Open render folder when done", options.open_when_done)
+  if c2 then options.open_when_done = v2; save_options() end
+  UI.tip(ctx, "Open the folder the files went to after a render.\n"
+    .. "When jobs use different folders, opens the Directory.")
 end
 
 local function draw_footer(proj)
@@ -1329,11 +1418,12 @@ local function loop()
   end
   reload_presets(false)
   local proj = reaper.EnumProjects(-1)
+  read_dest(proj)
 
   UI.push_theme(ctx)
   local visible, open = UI.begin_window(ctx, {
     update_monitor = update_monitor,
-    title = "Multiple Preset Render", id = SCRIPT_TITLE, context = project_label(proj),
+    title = "Multiple Preset Render", id = SCRIPT_TITLE, context = project_label(proj), tips = true,
     w = 820, h = 760, min_w = 680, min_h = 240, fixed = true,
     fit_w = fit_width, fit_h = fit_height,
   })
@@ -1343,6 +1433,7 @@ local function loop()
     ImGui.BeginGroup(ctx)
     draw_destination(proj)
     draw_jobs(proj)
+    draw_when_done()
     draw_files(proj)
     draw_footer(proj)
     ImGui.EndGroup(ctx)
@@ -1361,7 +1452,7 @@ local function loop()
     ui.edit_preset = nil
     if reaper.EnumProjects(-1) == proj then open_preset_editor(proj, job) end
   end
-  if open or preset_editor then reaper.defer(loop) end
+  if (open and not ui.close) or preset_editor then reaper.defer(loop) end
 end
 
 reaper.atexit(function()

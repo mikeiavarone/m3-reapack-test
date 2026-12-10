@@ -82,7 +82,22 @@ Made by the publish step from the full catalog. Do not edit.
 
 #### M3_Focus_Pomodoro Timer
 
-- **What it does:** A dockable focus/break timer with custom focus, short-break, and long-break lengths and the number of focus sessions before a long break (0 turns long breaks off). The pin button keeps the window on top of other windows. An optional reminder chimes every N minutes; when a reminder lands on the end of a phase, only the end sound plays.
+- **What it does:** A dockable focus/break timer with custom focus, short-break, and long-break lengths and the number of focus sessions before a long break (0 turns long breaks off). **Focus only (no breaks)** leaves out the breaks: each focus session is followed by the next one, and sessions still count toward today's total. The pin button keeps the window on top of other windows. An optional reminder chimes every N minutes; when a reminder lands on the end of a phase, only the end sound plays.
+
+#### M3_Focus_Pomodoro Timer - Start or Pause
+
+- **Status:** Beta. Still being built; Scripts Overview shows it as (Beta).
+- **What it does:** Starts the Pomodoro Timer, or pauses it if it's running (the time is kept). If the timer window is closed, it opens it and starts. Its toolbar button stays lit while the timer runs.
+
+#### M3_Focus_Pomodoro Timer - Reset
+
+- **Status:** Beta. Still being built; Scripts Overview shows it as (Beta).
+- **What it does:** Resets the Pomodoro Timer to the start of the current phase, paused (like the window's Reset button), whether the timer window is open or closed.
+
+#### M3_Focus_Pomodoro Timer - Skip
+
+- **Status:** Beta. Still being built; Scripts Overview shows it as (Beta).
+- **What it does:** Skips to the Pomodoro Timer's next phase, like the window's Skip button. The timer stays running or paused, and a skipped focus session isn't counted. Works with the timer window open or closed.
 
 #### M3_Focus_To Do List
 
@@ -92,6 +107,11 @@ Made by the publish step from the full catalog. Do not edit.
 
 - **Status:** Beta. Still being built; Scripts Overview shows it as (Beta).
 - **What it does:** Scans the active project for unavailable media, external media, offline FX, duplicate region names, unsaved changes, and differing project and render sample rates. Files outside the project folder are grouped, one finding per folder. Findings can select the item, jump to the region, or show the track FX chain. The window rescans a second after edits stop.
+
+#### M3_Focus_Floating Notes
+
+- **Status:** Beta. Still being built; Scripts Overview shows it as (Beta).
+- **What it does:** A notepad and thought inbox. Type a thought and press Cmd/Ctrl+Enter (or Capture) to save it with a timestamp, and optionally a category and tags. Click a thought to edit, archive, copy or delete it. Also has an Archive tab, a free Scratchpad, search over text, categories and tags, and Markdown export. **Project** notes are saved in the `.rpp`; **Global** notes are the same in every project.
 
 ### MIDI
 

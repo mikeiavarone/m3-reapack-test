@@ -10,6 +10,15 @@
 
   Closing the window pauses the timer and remembers where it was.
   Space starts or pauses while the window has focus.
+
+  "Focus only" (2026-12-10) leaves out the breaks: each focus session is
+  followed by the next one.
+
+  "Start or Pause", "Reset" and "Skip" actions (for shortcuts and toolbars) set
+  the global M3_POMODORO_COMMAND and run this file. With the window open they
+  pass the command to it through a session ExtState; with it closed, Start or
+  Pause opens the window and starts it, and Reset and Skip change the saved
+  timer. The Start or Pause toolbar button is lit while the timer runs.
 --]]
 local r = reaper
 
@@ -28,6 +37,7 @@ function P.defaults()
     reminder = 0,              -- reminder interval in focus; 0 = off
     break_reminders = false,   -- also remind during breaks
     auto_start = true,         -- start the next phase without a click
+    focus_only = false,        -- no breaks: focus follows focus
   }
 end
 
@@ -80,7 +90,7 @@ end
 --- The phase that follows the current one. A skipped focus session doesn't count,
 --- so it only leads to a long break if one was already due.
 function P.next_phase(state, settings, skipped)
-  if state.phase ~= "focus" then return "focus" end
+  if state.phase ~= "focus" or settings.focus_only then return "focus" end
   local done = state.cycle + (skipped and 0 or 1)
   if P.long_breaks(settings) and done >= settings.sessions then return "long" end
   return "short"
@@ -92,7 +102,10 @@ end
 function P.finish(state, settings, skipped)
   local finished = state.phase
   local next_phase = P.next_phase(state, settings, skipped)
-  if finished == "focus" and skipped then
+  if finished == "focus" and settings.focus_only then
+    -- No breaks: count the session; the long-break count stays where it was.
+    if not skipped then state.completed = state.completed + 1 end
+  elseif finished == "focus" and skipped then
     if next_phase == "long" then state.cycle = settings.sessions end
   elseif finished == "focus" then
     state.completed = state.completed + 1
@@ -154,6 +167,19 @@ function P.step(state, settings, dt)
   return P.advance(state, settings, dt)
 end
 
+--- The Skip button and action: on to the next phase, running or paused as before.
+function P.skip(state, settings)
+  local was = state.running
+  P.finish(state, settings, true)
+  state.running = was
+end
+
+--- Turns Focus only on or off. Turning it on during a break goes straight to focus.
+function P.set_focus_only(state, settings, on)
+  settings.focus_only = on and true or false
+  if on and state.phase ~= "focus" then state.phase, state.elapsed = "focus", 0 end
+end
+
 --- Back to the start of the current phase, paused.
 function P.reset(state)
   state.elapsed, state.running = 0, false
@@ -162,6 +188,25 @@ end
 --- Back to the first focus session of a fresh cycle, paused.
 function P.restart_cycle(state)
   state.phase, state.elapsed, state.running, state.cycle = "focus", 0, false, 0
+end
+
+--- Applies a Start or Pause ("toggle"), Reset or Skip action. Pausing keeps the
+--- time; Reset goes back to the start of the phase, paused, and Skip moves on,
+--- like the window's buttons.
+function P.command(state, name, settings)
+  if name == "toggle" then state.running = not state.running
+  elseif name == "reset" then P.reset(state)
+  elseif name == "skip" and settings then P.skip(state, settings)
+  else return false end
+  return true
+end
+
+--- Reads "name|time" from the command ExtState. Returns the name, or nil when
+--- it's malformed or older than max_age seconds (left from a window that closed).
+function P.parse_command(text, now, max_age)
+  local name, t = (text or ""):match("^(%a+)|([%d%.]+)$")
+  if not name or now - tonumber(t) > (max_age or 5) then return nil end
+  return name
 end
 
 --- "MM:SS", or "H:MM:SS" from an hour up. Rounds up so 0:00 means done.
@@ -214,6 +259,38 @@ if rawget(_G, "M3_POMODORO_NO_WINDOW") then return P end
 
 local title = "Pomodoro Timer"
 local SECTION = "M3_Pomodoro Timer"
+local ALIVE_KEY, COMMAND_KEY = "alive", "command"   -- session ExtState, shared with the actions
+local TOGGLE_KEY = "toggle_action"   -- "section|named command ID" of Start or Pause, for its toolbar light
+
+----------------------------------------------------------------------
+-- Start or Pause / Reset / Skip actions
+----------------------------------------------------------------------
+local command = rawget(_G, "M3_POMODORO_COMMAND")
+if command then
+  M3_POMODORO_COMMAND = nil
+  local now = r.time_precise()
+  if command == "toggle" then
+    local _, _, section, id = r.get_action_context()
+    local named = id and id > 0 and r.ReverseNamedCommandLookup(id)
+    if named then r.SetExtState(SECTION, TOGGLE_KEY, section .. "|_" .. named, true) end
+  end
+  local alive = tonumber(r.GetExtState(SECTION, ALIVE_KEY)) or -1e9
+  if now - alive < 2 then
+    r.SetExtState(SECTION, COMMAND_KEY, command .. "|" .. now, false)
+  elseif command == "toggle" then   -- a closed window is paused: open it running
+    -- Open the window through its own action, so its toolbar button lights up.
+    r.SetExtState(SECTION, COMMAND_KEY, "toggle|" .. now, false)
+    local id = r.AddRemoveReaScript(true, 0, debug.getinfo(1, "S").source:sub(2), false)
+    if id and id > 0 then r.Main_OnCommand(id, 0) end
+  elseif command == "reset" or command == "skip" then
+    local saved = P.new()
+    saved.day = ""
+    saved = P.deserialize(r.GetExtState(SECTION, "state"), saved)
+    P.command(saved, command, P.deserialize(r.GetExtState(SECTION, "settings"), P.defaults()))
+    r.SetExtState(SECTION, "state", P.serialize(saved), true)
+  end
+  return
+end
 
 if not r.ImGui_GetBuiltinPath then
   r.ShowMessageBox("Install ReaImGui 0.10 or newer from ReaPack.", title, 0)
@@ -317,9 +394,12 @@ local function set_toggle(on)
   r.RefreshToolbar2(action_section, action_id)
 end
 set_toggle(true)
+local light_toggle   -- defined with the window code below
 r.atexit(function()
   state.running = false
   save()
+  r.DeleteExtState(SECTION, ALIVE_KEY, false)
+  light_toggle(false)
   set_toggle(false)
 end)
 
@@ -351,7 +431,9 @@ local function announce(event, now)
   end
   if event.phase == "focus" then
     play(settings.sound_focus_end, settings.volume)
-    banner = state.phase == "long" and "Focus done. Long break time." or "Focus done. Take a break."
+    banner = state.phase == "long" and "Focus done. Long break time."
+      or state.phase == "focus" and "Focus done. On to the next one."
+      or "Focus done. Take a break."
   else
     play(settings.sound_break_end, settings.volume)
     banner = "Break over. Back to focus."
@@ -360,6 +442,36 @@ local function announce(event, now)
   banner_until = now + 8
   pulse_until = now + 2
   save()
+end
+
+--- Lights the Start or Pause action's toolbar button while the timer runs.
+local lit = nil
+function light_toggle(on)
+  if on == lit then return end
+  lit = on
+  local section, named = r.GetExtState(SECTION, TOGGLE_KEY):match("^(%d+)|(.+)$")
+  local id = named and r.NamedCommandLookup(named) or 0
+  if id > 0 then
+    r.SetToggleCommandState(tonumber(section), id, on and 1 or 0)
+    r.RefreshToolbar2(tonumber(section), id)
+  end
+end
+
+local last_alive = -1
+--- Tells the actions the window is open, and runs a command they left.
+local function poll_command(now)
+  if now - last_alive > 0.5 then
+    r.SetExtState(SECTION, ALIVE_KEY, tostring(now), false)
+    last_alive = now
+  end
+  local text = r.GetExtState(SECTION, COMMAND_KEY)
+  if text == "" then return end
+  r.DeleteExtState(SECTION, COMMAND_KEY, false)
+  local name = P.parse_command(text, now)
+  if name and P.command(state, name, settings) then
+    banner = nil
+    save()
+  end
 end
 
 local function toggle_running()
@@ -401,7 +513,7 @@ local function draw_ring(cx, cy, radius, color, now)
   local lw, lh = UI.text_size(ctx, label, "bold", lsize)
   UI.draw_text(ctx, dl, "bold", lsize, cx - lw / 2, cy - th / 2 - lh - 4, color, label)
 
-  if not P.long_breaks(settings) then return end
+  if not P.long_breaks(settings) or settings.focus_only then return end
   local n = settings.sessions
   local dot, gap = math.max(3, radius * 0.035), math.max(8, radius * 0.11)
   local dots_w = (n - 1) * gap
@@ -468,9 +580,7 @@ local function draw_timer(now)
   if ImGui.IsItemHovered(ctx) then ImGui.SetTooltip(ctx, "Restart this phase") end
   ImGui.SameLine(ctx)
   if UI.button(ctx, "Skip", small, 36) then
-    local was = state.running
-    P.finish(state, settings, true)
-    state.running = was
+    P.skip(state, settings)
     banner = nil
     save()
   end
@@ -527,10 +637,13 @@ local function draw_settings()
   local col = 150
   UI.section(ctx, "Durations")
   minutes_input("Focus", "focus", 1, 600, col)
+  local changed, v = UI.checkbox(ctx, "Focus only (no breaks)", settings.focus_only)
+  if changed then P.set_focus_only(state, settings, v); banner = nil; save() end
+  ImGui.BeginDisabled(ctx, settings.focus_only)
   minutes_input("Short break", "short", 1, 600, col)
   UI.label(ctx, "Long break after", col)
   ImGui.SetNextItemWidth(ctx, 120)
-  local changed, v = ImGui.InputInt(ctx, "##sessions", settings.sessions, 1, 1)
+  changed, v = ImGui.InputInt(ctx, "##sessions", settings.sessions, 1, 1)
   if changed then settings.sessions = math.max(0, math.min(12, v)); save() end
   ImGui.SameLine(ctx)
   UI.text_faint(ctx, P.long_breaks(settings) and "sessions" or "off")
@@ -538,6 +651,7 @@ local function draw_settings()
   minutes_input("Long break", "long", 1, 600, col)
   ImGui.EndDisabled(ctx)
   UI.text_faint(ctx, "Set sessions to 0 for no long breaks.")
+  ImGui.EndDisabled(ctx)
 
   UI.section(ctx, "Reminder")
   minutes_input("Every", "reminder", 0, 600, col)
@@ -578,6 +692,8 @@ local function loop()
   local dt = math.max(0, now - last_time)
   last_time = now
   roll_day()
+  poll_command(now)
+  light_toggle(state.running)
   announce(P.step(state, settings, dt), now)
 
   UI.push_theme(ctx)

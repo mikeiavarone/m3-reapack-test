@@ -16,6 +16,10 @@
 -- v3 (2026-11-25): the M3 Tools look (_Lib/M3_UI.lua): our top bar with the
 -- "Adds to" project, Quick Start Guide behind its (i) icon, Esc closes. Only the
 -- window changed. v2 is in _Archive/.
+-- v3.1 (2026-12-10): remembers its setup per project. Adding markers saves what
+-- was typed in that project; opening the window there brings it back.
+-- v3.2 (2026-12-10): Delete & Replace Current Markers deletes every marker in
+-- the project (regions stay), then adds the new ones, as one undo step.
 --
 -- Layout of this file:
 --   1. Core: pure Lua, no reaper.* calls (tested offline).
@@ -528,6 +532,50 @@ function Form:row_errors()
   return self._errors
 end
 
+-- Saved setup -----------------------------------------------------------
+
+-- What was typed when markers were last added, saved in that project so the
+-- window can bring it back. One line: "v1", the time, the Assets and Count
+-- columns and the blank-marker count,
+-- separated by tabs, with backslash escapes for backslash, newline, CR and tab.
+
+local function esc(s)
+  return (s:gsub("\\", "\\\\"):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("\t", "\\t"))
+end
+
+local UNESC = { n = "\n", r = "\r", t = "\t", ["\\"] = "\\" }
+local function unesc(s)
+  return (s:gsub("\\(.)", UNESC))
+end
+
+--- The form's setup as one saved line; `when` is shown when it's brought back.
+function M.encode_setup(form, when)
+  return "v1\t" .. esc(when or "") .. "\t" .. esc(form.assets) .. "\t" .. esc(form.counts)
+    .. "\t" .. form.blank_text
+end
+
+--- A saved line back as { when, assets, counts, blank_text }, or nil.
+function M.decode_setup(s)
+  if type(s) ~= "string" or s:sub(1, 3) ~= "v1\t" then return nil end
+  local f = {}
+  for field in (s .. "\t"):gmatch("(.-)\t") do f[#f + 1] = field end
+  if #f < 5 then return nil end
+  return { when = unesc(f[2]), assets = unesc(f[3]), counts = unesc(f[4]),
+    blank_text = f[5]:gsub("%D", ""):sub(1, 4), }
+end
+
+--- Fills the form with a saved setup (the preview has to be created again).
+function Form:apply_setup(setup)
+  self:set_assets(setup.assets)
+  self:set_counts(setup.counts)
+  self:set_blank_text(setup.blank_text)
+end
+
+--- Changes whenever anything that's saved changes.
+function Form:setup_key()
+  return self.assets .. "\0" .. self.counts .. "\0" .. self.blank_text
+end
+
 ----------------------------------------------------------------------
 -- 2. REAPER helpers
 ----------------------------------------------------------------------
@@ -579,11 +627,37 @@ end
 --- Adds the planned markers to `proj` as one undo step. Color 0 is REAPER's
 --- default marker color, like the app's blank Color column.
 --- Returns added, renumbered (REAPER gave another number), failed.
-function M.add_markers(proj, plan)
-  local added, renumbered, failed = 0, 0, 0
+--- How many markers (not regions) the project has.
+function M.count_markers(proj)
+  local n, i = 0, 0
+  while true do
+    local retval, isrgn = reaper.EnumProjectMarkers3(proj, i)
+    if retval == 0 then break end
+    if not isrgn then n = n + 1 end
+    i = i + 1
+  end
+  return n
+end
+
+--- Deletes every marker in the project; regions stay. Returns how many.
+local function delete_all_markers(proj)
+  local total, _, _ = reaper.CountProjectMarkers(proj)
+  local deleted = 0
+  for i = total - 1, 0, -1 do
+    local retval, isrgn = reaper.EnumProjectMarkers3(proj, i)
+    if retval ~= 0 and not isrgn and reaper.DeleteProjectMarkerByIndex(proj, i) then
+      deleted = deleted + 1
+    end
+  end
+  return deleted
+end
+
+function M.add_markers(proj, plan, replace)
+  local added, renumbered, failed, deleted = 0, 0, 0, 0
   reaper.Undo_BeginBlock2(proj)
   reaper.PreventUIRefresh(1)
   local ok, err = pcall(function()
+    if replace then deleted = delete_all_markers(proj) end
     for _, m in ipairs(plan) do
       local got = reaper.AddProjectMarker2(proj, false, m.pos, 0, m.name, m.number, 0)
       if got < 0 then
@@ -595,10 +669,12 @@ function M.add_markers(proj, plan)
     end
   end)
   reaper.PreventUIRefresh(-1)
-  reaper.Undo_EndBlock2(proj, ("M3: Add %d markers (Markers Generator)"):format(added), -1)
+  local what = replace and ("M3: Replace %d markers with %d"):format(deleted, added)
+    or ("M3: Add %d markers"):format(added)
+  reaper.Undo_EndBlock2(proj, what .. " (Markers Generator)", -1)
   reaper.UpdateTimeline()
   if not ok then error(err, 0) end
-  return added, renumbered, failed
+  return added, renumbered, failed, deleted
 end
 
 if rawget(_G, "M3_MARKERS_GENERATOR_CORE") then return M end
@@ -647,7 +723,39 @@ local ui = {
   toast = nil, toast_until = 0,
   popup = nil, popup_pending = false,
   pending_add = nil,   -- { proj, plan } while the overlap warning is open
+  setup_proj = nil,    -- the project whose saved setup the form started from
+  setup_key = nil,     -- form:setup_key() then; a change means it was edited
+  restored = nil,      -- when the shown setup was saved, while it's unedited
 }
+
+-- The setup is saved in each project when markers are added (M.encode_setup),
+-- in ProjExtState "M3_MarkersGenerator" / "setup".
+local SETUP_SECTION = "M3_MarkersGenerator"
+
+local function save_setup(proj)
+  reaper.SetProjExtState(proj, SETUP_SECTION, "setup", M.encode_setup(form, os.date("%Y-%m-%d %H:%M")))
+  ui.setup_proj, ui.setup_key, ui.restored = proj, form:setup_key(), nil
+end
+
+--- Shows a project's saved setup when the window opens, and when the active
+--- tab changes while the form still holds what was brought back (nothing typed
+--- since). Typed text is never replaced; a tab with nothing saved keeps the form.
+local function follow_project()
+  local proj = reaper.EnumProjects(-1)
+  if proj == ui.setup_proj then return end
+  if ui.setup_proj and form:setup_key() ~= ui.setup_key then return end
+  ui.setup_proj = proj
+  local _, saved = reaper.GetProjExtState(proj, SETUP_SECTION, "setup")
+  local setup = M.decode_setup(saved)
+  if setup then
+    form:apply_setup(setup)
+    form.needs_reload = false
+    ui.restored = setup.when
+  else
+    ui.restored = nil   -- the form (if anything) isn't from this project
+  end
+  ui.setup_key = form:setup_key()
+end
 
 local function show_toast(text)
   ui.toast, ui.toast_until = text, reaper.time_precise() + 1.5
@@ -678,19 +786,21 @@ local function plural(n, word)
   return ("%d %s%s"):format(n, word, n == 1 and "" or "s")
 end
 
-local function do_add(proj, plan)
-  local ok, added, renumbered, failed = pcall(M.add_markers, proj, plan)
+local function do_add(proj, plan, replace)
+  local ok, added, renumbered, failed, deleted = pcall(M.add_markers, proj, plan, replace)
   if not ok then
     show_popup({ kind = "problem", title = "Couldn't Add Markers",
       message = "REAPER reported an error while adding the markers:\n\n" .. tostring(added)
         .. "\n\nAny markers already added can be removed with one Undo." })
     return
   end
+  if added > 0 then save_setup(proj) end
   local name = M.project_name(proj)
   local stats = form:stats()
   local blanks = #plan - #form:names()
   local lines = {
-    ("Added %s to %s."):format(plural(added, "marker"), name), "",
+    (replace and ("Deleted %s and added %s to %s."):format(plural(deleted, "old marker"), plural(added, "marker"), name)
+      or ("Added %s to %s."):format(plural(added, "marker"), name)), "",
     ("Asset markers: %d    Blank markers: %d"):format(#plan - blanks, blanks),
     ("From %s to %s"):format(plan[1].timecode, plan[#plan].timecode), "",
     ("Total Assets: %d\nPrimaries: %d"):format(stats.total_assets, stats.primaries),
@@ -742,10 +852,27 @@ local function add_anyway()
   if pending.proj ~= reaper.EnumProjects(-1) then
     show_popup({ kind = "problem", title = "Project Changed",
       message = "The active project tab changed since the warning.\n\n"
-        .. "Check the \"Adds to\" line, then click Add Markers to Project again." })
+        .. "Check the \"Adds to\" line, then click the button again." })
     return
   end
-  do_add(pending.proj, pending.plan)
+  do_add(pending.proj, pending.plan, pending.replace)
+end
+
+--- Delete & Replace Current Markers: asks first when the project has markers.
+local function replace_clicked()
+  if not form:can_add() then return end
+  local proj = M.target_project()
+  local plan = M.plan_markers(form:names(), form:blank_markers())
+  if #plan == 0 then return end
+  local n = M.count_markers(proj)
+  if n == 0 then
+    do_add(proj, plan, true)
+    return
+  end
+  ui.pending_add = { proj = proj, plan = plan, replace = true }
+  show_popup({ kind = "replace", title = "Delete & Replace Markers?",
+    message = ("Delete all %s in %s and add %s?\n\nRegions aren't touched. One Undo brings the old markers back.")
+      :format(plural(n, "marker"), M.project_name(proj), plural(#plan, "new marker")) })
 end
 
 -- Help ------------------------------------------------------------------
@@ -766,7 +893,8 @@ local HELP = {
     "Toggle Show Preview to see all generated Markers with the asset names and their numbered suffixes (e.g. SoundEffect_01) before you add them.",
   } },
   { "4. Add Markers to Project", {
-    "Click Add Markers to Project to add them to the active project tab, shown on the \"Adds to\" line (in the top bar and under the button). The first marker goes at 10:00, then one every minute. One Undo removes them all.",
+    "Click Add Markers to Project to add them to the active project tab, or Delete & Replace Current Markers to delete every marker already there first (regions stay). Either way they go into the active project tab, shown on the \"Adds to\" line (in the top bar and under the button). The first marker goes at 10:00, then one every minute. One Undo removes them all.",
+    "The window remembers what you typed for each project: after you add markers, open it again in the same project and the columns and options are back, ready to fix. Then click Delete & Replace Current Markers to swap the old markers for the corrected ones.",
   } },
 }
 
@@ -810,8 +938,9 @@ local function draw_popup()
   else
     draw_wrapped(p.message, 480)
     ImGui.Dummy(ctx, 0, 8)
-    if p.kind == "conflicts" then
-      if UI.button(ctx, "Add Anyway", nil, 30, "primary") then close, after = true, add_anyway end
+    if p.kind == "conflicts" or p.kind == "replace" then
+      local label = p.kind == "replace" and "Delete & Replace" or "Add Anyway"
+      if UI.button(ctx, label, nil, 30, "primary") then close, after = true, add_anyway end
       ImGui.SameLine(ctx)
       if UI.button(ctx, "Cancel", 90, 30, "ghost") then close, ui.pending_add = true, nil end
     elseif p.kind == "added" then
@@ -832,7 +961,7 @@ local function draw_popup()
   -- Esc closes the popup (for the overlap warning it means Cancel).
   if not close and ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then
     close = true
-    if p.kind == "conflicts" then ui.pending_add = nil end
+    if p.kind == "conflicts" or p.kind == "replace" then ui.pending_add = nil end
   end
 
   if close then
@@ -881,6 +1010,10 @@ local function draw_asset_data()
   if UI.button(ctx, "Clear Assets", nil, nil, "ghost") then form:clear_assets() end
   ImGui.SameLine(ctx, nil, 2)
   if UI.button(ctx, "Clear Count", nil, nil, "ghost") then form:clear_counts() end
+  if ui.restored and form:setup_key() == ui.setup_key then
+    UI.text_faint(ctx, ("Brought back from the last time markers were added to this project%s.")
+      :format(ui.restored ~= "" and (" (" .. ui.restored .. ")") or ""))
+  end
 end
 
 --- Text in a table cell: red when `bad`, else `col` (default text).
@@ -978,9 +1111,29 @@ local function draw_add_button()
   else
     summary = UI.summary_line({ adds_to_text(), "Create Markers Preview first" })
   end
-  if UI.primary_action(ctx, "Add Markers to Project", form:can_add(), summary) then
+  -- Two buttons side by side; the summary line goes under both.
+  local avail = ImGui.GetContentRegionAvail(ctx)
+  local gap = 8
+  local add_w = math.floor((avail - gap) / 2)
+  local x = ImGui.GetCursorScreenPos(ctx)
+  if UI.primary_action(ctx, "Add Markers to Project", form:can_add(), nil, { w = add_w }) then
     add_markers_clicked()
   end
+  ImGui.SameLine(ctx, 0, gap)
+  ImGui.BeginDisabled(ctx, not form:can_add())
+  UI.push_font(ctx, "bold", UI.size.font + 1)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameRounding, 6)
+  local replace = UI.button(ctx, "Delete & Replace Current Markers", avail - add_w - gap, 40)
+  ImGui.PopStyleVar(ctx)
+  UI.pop_font(ctx)
+  ImGui.EndDisabled(ctx)
+  if replace and form:can_add() then replace_clicked() end
+  UI.push_font(ctx, "regular", UI.size.small)
+  local tw = ImGui.CalcTextSize(ctx, summary)
+  local _, y = ImGui.GetCursorScreenPos(ctx)
+  ImGui.SetCursorScreenPos(ctx, x + math.max(0, (avail - tw) / 2), y)
+  ImGui.TextColored(ctx, T.text_dim, summary)
+  UI.pop_font(ctx)
   if form.needs_reload and form:can_load() then
     UI.text_status(ctx, "The columns changed since the last preview. Click Create Markers Preview again to update it.", "warn")
   end
@@ -992,6 +1145,7 @@ local function draw_add_button()
 end
 
 local function loop()
+  follow_project()
   UI.push_theme(ctx)
   local visible, open, clicked = UI.begin_window(ctx, {
     update_monitor = update_monitor,

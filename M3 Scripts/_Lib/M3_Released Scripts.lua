@@ -5,6 +5,7 @@
 -- 2026-12-03: every tool in the group folders, for the first beta round.
 -- 2026-12-07: Pitch Mode Menu and Clean Up Old Scripts, for 0.2.0.
 -- 2026-12-08: Pitch Mode Menu Dropdown, for 0.3.0.
+-- 2026-12-10: Floating Notes and the Pomodoro Start or Pause, Reset and Skip actions, for 0.4.0.
 return {
   "M3 Setup/M3_Setup_Batch Color Markers.lua",
   "M3 Setup/M3_Setup_Create Spaced Markers.lua",
@@ -29,6 +30,10 @@ return {
   "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Separate Muted Items Continuous Downward.lua",
   "M3 Render/M3_Render_Multiple Preset Render.lua",
   "M3 Focus/M3_Focus_Pomodoro Timer.lua",
+  "M3 Focus/M3_Focus_Pomodoro Timer - Start or Pause.lua",
+  "M3 Focus/M3_Focus_Pomodoro Timer - Reset.lua",
+  "M3 Focus/M3_Focus_Pomodoro Timer - Skip.lua",
+  "M3 Focus/M3_Focus_Floating Notes.lua",
   "M3 Focus/M3_Focus_Project Health Monitor.lua",
   "M3 Focus/M3_Focus_To Do List.lua",
   "M3 MIDI/M3_MIDI_Duplicate Selected Notes.lua",
