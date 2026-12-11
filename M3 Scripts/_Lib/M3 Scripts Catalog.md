@@ -100,7 +100,11 @@ Made by the publish step from the full catalog. Do not edit.
 
 #### M3_Render_Region Stem Export Manager
 - **Status:** Beta
-- **What it does:** exports each asset built with an NVK folder item, and its stems. Select the folder items and pick the stem tracks. Each asset gets its own full render (the master over exactly that folder item's range), and each of its stems renders over the same range, so all of an asset's files are the same length and line up (leading and trailing silence kept). There is no whole-session mixdown. Buttons: **Export Assets**, **Export Stems** and **Export Assets + Stems**.
+- **What it does:** exports each asset built with an NVK folder item, and its stems (for one stem per selected track instead of stem buses, see Track Stem Export Manager below). Select the folder items and pick the stem tracks. Each asset gets its own full render (the master over exactly that folder item's range), and each of its stems renders over the same range, so all of an asset's files are the same length and line up (leading and trailing silence kept). There is no whole-session mixdown. Buttons: **Export Assets**, **Export Stems** and **Export Assets + Stems**.
+
+#### M3_Render_Track Stem Export Manager
+- **Status:** Beta
+- **What it does:** the same as Region Stem Export Manager, for sessions kept under one mix bus: **each track selected in REAPER becomes a stem** (exactly the selection, folder tracks included), instead of a saved list of stem buses. Handy when the client didn't ask for specific stems and every layer track should be its own file. The assets are still the selected NVK folder items, and everything else works the same: both engines, Stem signal, Format, Folder, name patterns, Stems folder, Skip files that are likely silent, Skip the stem when an asset has only one, Close / Open render folder when done, and Preview.
 
 ### Focus
 

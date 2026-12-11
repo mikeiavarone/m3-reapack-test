@@ -26,6 +26,18 @@
   Afterwards the project's render settings, track and item selection, regions
   and matrix entries are as they were. Nothing here adds an undo point.
 
+  Track Stem Export Manager (2026-12-11) runs this same file with
+  M3_STEM_EXPORT_VARIANT = "tracks": the stems are the tracks selected in
+  REAPER (exactly the selection, folders included) instead of a saved list
+  of stem buses, for sessions kept under one mix bus. Its window options are
+  saved apart (M3_TrackStemExportManager); the project's Folder and the
+  matrix recovery record are shared.
+
+  Remove stems that came out silent (2026-12-11): after the export, each
+  stem's real level is read from REAPER's render statistics; a stem with
+  no sound (blank MIDI or silent audio items fool REAPER's likely-silent
+  guess) is deleted. Only files this export just wrote are touched.
+
   Options (2026-12-11): skip files that are likely silent (REAPER's own
   render option, on for the export only), and with it skip the stem of an
   asset that has only one (the asset's own render is still exported);
@@ -53,6 +65,7 @@ M.ENGINE_LABELS = { bounds = "Time bounds", matrix = "Regions + matrix" }
 M.MODES = { "master", "track" }
 M.MODE_LABELS = { master = "Through master", track = "Track output" }
 M.DEFAULT_STEM_PATTERN = "$region_$track"
+M.DEFAULT_TRACK_STEM_PATTERN = "$region_STEM_$track"   -- Track Stem: the team's naming (2026-12-11)
 M.DEFAULT_ASSET_PATTERN = "$region"
 M.DEFAULT_STEMS_FOLDER = "Stems"
 
@@ -289,7 +302,7 @@ function M.export_problem(s)
   local ap = M.asset_problems(s.assets)
   if #ap > 0 then return ("Asset %d %s."):format(ap[1].index, ap[1].text) end
   if s.what ~= "asset" then
-    if #s.rows == 0 then return "Add at least one stem track." end
+    if #s.rows == 0 then return s.no_stems or "Add at least one stem track." end
     for _, r in ipairs(s.rows) do
       if r.missing then return "A chosen stem track was deleted from the project. Remove it or pick another." end
     end
@@ -345,27 +358,71 @@ function M.expected_files(kind, n_assets, n_stems)
   return kind == "stems" and n_assets * n_stems or n_assets
 end
 
---- Written and total file counts of a result list, how many files REAPER
---- left out as likely silent (passes carry `expected`), and how many lone
---- stems were left out because their asset had only one (passes carry `single`).
+--- Counts of a result list: written, total (files kept: written or missing),
+--- skipped (REAPER left them out as likely silent; passes carry `expected`),
+--- single (lone stems left out, before the render (`single` on a pass) or
+--- removed after it (file.removed == "single")), removed (stems deleted
+--- after the render because they came out silent: file.removed == "silent").
 function M.count_files(results)
-  local written, total, skipped, single = 0, 0, 0, 0
+  local written, total, skipped, single, removed = 0, 0, 0, 0, 0
   for _, r in ipairs(results or {}) do
     for _, f in ipairs(r.files) do
-      total = total + 1
-      if f.exists then written = written + 1 end
+      if f.removed == "silent" then removed = removed + 1
+      elseif f.removed == "single" then single = single + 1
+      else
+        total = total + 1
+        if f.exists then written = written + 1 end
+      end
     end
     local s = r.single or 0
     single = single + s
     if r.expected and r.expected > #r.files + s then skipped = skipped + r.expected - #r.files - s end
   end
-  return written, total, skipped, single
+  return written, total, skipped, single, removed
 end
 
---- The extra part of a heading or message: ", 2 skipped as likely silent, 1 single stem left out".
-function M.left_out_text(skipped, single)
+--- REAPER's RENDER_STATS ("FILE:path;LENGTH:…;PEAK:-11.2;…;FILE:…") as
+--- { [path] = { peak = dB or nil } }. A file with no sound has no PEAK.
+function M.parse_render_stats(s)
+  local out, cur = {}, nil
+  for part in tostring(s or ""):gmatch("[^;]+") do
+    local k, v = part:match("^(%u+):(.*)$")
+    if k == "FILE" then cur = {}; out[v] = cur
+    elseif k == "PEAK" and cur then cur.peak = tonumber(v) end
+  end
+  return out
+end
+
+M.SILENT_DB = -90
+--- Whether a rendered file counts as silent: a peak below the threshold, or
+--- none in the stats (REAPER leaves it out for files with no sound).
+function M.is_silent(peak_db, threshold)
+  if peak_db == nil then return true end
+  return peak_db < (threshold or M.SILENT_DB)
+end
+
+--- Lone stems after removing silent ones: for files { asset = k, removed,
+--- exists }, the indexes of the files that are their asset's only stem left.
+function M.lone_after_removal(files)
+  local by = {}
+  for i, f in ipairs(files) do
+    if f.exists and not f.removed and f.asset then
+      by[f.asset] = by[f.asset] or {}
+      table.insert(by[f.asset], i)
+    end
+  end
+  local out = {}
+  for _, list in pairs(by) do if #list == 1 then out[#out + 1] = list[1] end end
+  table.sort(out)
+  return out
+end
+
+--- The extra part of a heading or message:
+--- ", 2 skipped as likely silent, 1 silent stem removed, 1 single stem left out".
+function M.left_out_text(skipped, single, removed)
   local t = ""
   if (skipped or 0) > 0 then t = t .. (", %d skipped as likely silent"):format(skipped) end
+  if (removed or 0) > 0 then t = t .. (", %d silent stem%s removed"):format(removed, removed == 1 and "" or "s") end
   if (single or 0) > 0 then t = t .. (", %d single stem%s left out"):format(single, single == 1 and "" or "s") end
   return t
 end
@@ -374,10 +431,10 @@ end
 --- its list, so `skipped` comes from count_files; missing files (listed but
 --- not written) mean the render was canceled or failed.
 --- Returns text, status ("ok"|"warn"), complete (true when nothing failed).
-function M.done_summary(written, total, skipped, engine_label, single)
+function M.done_summary(written, total, skipped, engine_label, single, removed)
   local function files(n) return ("%d file%s"):format(n, n == 1 and "" or "s") end
   local missing = total - written
-  local skip = M.left_out_text(skipped, single)
+  local skip = M.left_out_text(skipped, single, removed)
   if missing == 0 then
     return ("Done: %s written%s (%s engine)."):format(files(written), skip, engine_label or ""), "ok", true
   end
@@ -389,7 +446,9 @@ if rawget(_G, "M3_REGION_STEM_EXPORT_CORE") then return M end
 ----------------------------------------------------------------------
 -- 2. REAPER: assets, tracks, the two engines
 ----------------------------------------------------------------------
-local SCRIPT_TITLE = "M3 Region Stem Export Manager"
+local TRACKS = rawget(_G, "M3_STEM_EXPORT_VARIANT") == "tracks"
+local WINDOW_TITLE = TRACKS and "Track Stem Export Manager" or "Region Stem Export Manager"
+local SCRIPT_TITLE = "M3 " .. WINDOW_TITLE
 local SCRIPT_DIR = debug.getinfo(1, "S").source:match("@(.+[/\\])") or ""
 
 -- Multiple Preset Render's REAPER layer: render-settings snapshot/restore,
@@ -413,8 +472,9 @@ if not R then
 end
 M.R = R
 
-local EXT = "M3_RegionStemExportManager"
+local EXT = "M3_RegionStemExportManager"   -- project state (Folder, stem list, recovery), shared by both tools
 M.EXT = EXT
+local OPT_EXT = TRACKS and "M3_TrackStemExportManager" or EXT   -- window options
 local RECOVERY_KEY = "recovery"
 
 function M.read_tracks(proj)
@@ -571,6 +631,40 @@ local function select_only(proj, tracks)
   end
 end
 
+--- A second check for a file the stats say has no peak: REAPER's gain to
+--- normalize its peak to 0 dB is 1.0 for a file with no sound.
+local function confirm_silent(path)
+  if not reaper.CalculateNormalization then return true end
+  local src = reaper.PCM_Source_CreateFromFile(path)
+  if not src then return false end
+  local gain = reaper.CalculateNormalization(src, 2, 0, 0, 0)
+  reaper.PCM_Source_Destroy(src)
+  return math.abs((gain or 0) - 1) < 1e-9
+end
+
+--- After an export: deletes the stems that came out silent, then (single)
+--- the stems left as their asset's only one. Only this export's files, and
+--- only those REAPER's stats describe.
+local function remove_silent_stems(out, single)
+  local stems = {}
+  for _, pass in ipairs(out) do
+    if pass.kind == "stems" then
+      for _, f in ipairs(pass.files) do
+        stems[#stems + 1] = f
+        if f.exists and f.stats and M.is_silent(f.peak)
+            and (f.peak ~= nil or confirm_silent(f.path)) and os.remove(f.path) then
+          f.removed = "silent"
+        end
+      end
+    end
+  end
+  if single then
+    for _, i in ipairs(M.lone_after_removal(stems)) do
+      if os.remove(stems[i].path) then stems[i].removed = "single" end
+    end
+  end
+end
+
 local function set(proj, k, v) reaper.GetSetProjectInfo(proj, k, v, true) end
 local function sets(proj, k, v) reaper.GetSetProjectInfo_String(proj, k, v, true) end
 
@@ -578,7 +672,9 @@ local function sets(proj, k, v) reaper.GetSetProjectInfo_String(proj, k, v, true
 --- job: { engine, mode, what, targets (guids), dest, stem_pattern,
 ---        asset_pattern, stems_folder, per_asset, format (preset name or ""),
 ---        skip_silent, skip_single (leave out an asset's stem when it's
----        its only one; needs skip_silent), P (parsed presets) }
+---        its only one: before the render with skip_silent, after it with
+---        remove_silent), remove_silent (delete stems that came out
+---        silent), P (parsed presets) }
 --- Returns { {index, kind, label, files = { {path, exists} }} }. Everything
 --- is put back afterwards, also on error (then the error is raised again).
 function M.export(proj, job, assets, dry)
@@ -632,6 +728,7 @@ function M.export(proj, job, assets, dry)
       local label
       local lone = pass.kind == "stems" and job.skip_single and job.skip_silent
       local single = 0
+      local asset_of = {}   -- stem path -> asset index (for lone stems after removal)
       if job.engine == "matrix" then
         local tracks = pass.kind == "stems" and stems or { reaper.GetMasterTrack(proj) }
         local master_g = { reaper.GetTrackGUID(reaper.GetMasterTrack(proj)) }
@@ -649,12 +746,14 @@ function M.export(proj, job, assets, dry)
         -- would write (likely-silent ones are left out of the list).
         local keep = {}
         for k in ipairs(temp) do keep[k] = true end
-        if lone then
+        if pass.kind == "stems" and (lone or job.remove_silent) then
           for k, idx in ipairs(temp) do
             clear_all()
             add(idx)
             local _, t = reaper.GetSetProjectInfo_String(proj, "RENDER_TARGETS", "", false)
-            if #R.split_targets(t) == 1 then keep[k] = false; single = single + 1 end
+            local list = R.split_targets(t)
+            for _, path in ipairs(list) do asset_of[path] = k end
+            if lone and #list == 1 then keep[k] = false; single = single + 1 end
           end
         end
         clear_all()
@@ -671,13 +770,26 @@ function M.export(proj, job, assets, dry)
       local _, t = reaper.GetSetProjectInfo_String(proj, "RENDER_TARGETS", "", false)
       local paths = R.split_targets(t)
       if lone and job.engine ~= "matrix" and #paths == 1 then paths, single = {}, 1 end
-      if not dry and #paths > 0 then reaper.Main_OnCommand(42230, 0) end -- render, most recent settings, auto-close
+      local stats = {}
+      if not dry and #paths > 0 then
+        reaper.Main_OnCommand(42230, 0) -- render, most recent settings, auto-close
+        if job.remove_silent and pass.kind == "stems" then
+          stats = M.parse_render_stats(select(2, reaper.GetSetProjectInfo_String(proj, "RENDER_STATS", "", false)))
+        end
+      end
       local files = {}
-      for _, path in ipairs(paths) do files[#files + 1] = { path = path, exists = R.exists(path) } end
+      for _, path in ipairs(paths) do
+        local st = stats[path]
+        files[#files + 1] = { path = path, exists = R.exists(path),
+          asset = job.engine == "matrix" and asset_of[path] or pass.assets[1],
+          stats = st ~= nil, peak = st and st.peak }
+      end
       out[#out + 1] = { index = pi, kind = pass.kind, label = label, files = files, single = single,
         expected = M.expected_files(pass.kind, job.engine == "matrix" and #assets or #pass.assets, #stems) }
     end
   end)
+
+  if ok and not dry and job.remove_silent then remove_silent_stems(out, job.skip_single) end
 
   -- Put everything back, always.
   for _, idx in ipairs(temp) do reaper.DeleteProjectMarker(proj, idx, true) end
@@ -721,31 +833,33 @@ package.path = lib_dir .. "?.lua;" .. package.path
 local UI = require "M3_UI"
 local T = UI.tokens
 
-local MODAL_ID = "###m3_region_stem_export_modal"
+local MODAL_ID = TRACKS and "###m3_track_stem_export_modal" or "###m3_region_stem_export_modal"
 local ctx = ImGui.CreateContext(SCRIPT_TITLE)
 UI.attach(ctx, ImGui)
 local update_monitor = UI.update_monitor(debug.getinfo(1, "S").source:sub(2))
 
 local NO_FOLDER = "<none>"   -- saved stems_folder meaning "next to the assets"
 local function get_ext(k, default)
-  local v = reaper.GetExtState(EXT, k)
+  local v = reaper.GetExtState(OPT_EXT, k)
   if v == "" then return default end
   return v
 end
 local opts = {
-  engine = get_ext("engine", "bounds"),
+  engine = get_ext("engine", TRACKS and "matrix" or "bounds"),   -- Track Stem: the team's region-matrix process
   mode = get_ext("mode", "master"),
   hide_unnamed = get_ext("hide_unnamed", "1") == "1",
   folders_only = get_ext("folders_only", "0") == "1",
-  stem_pattern = get_ext("stem_pattern", M.DEFAULT_STEM_PATTERN),
+  stem_pattern = get_ext("stem_pattern", TRACKS and M.DEFAULT_TRACK_STEM_PATTERN or M.DEFAULT_STEM_PATTERN),
   asset_pattern = get_ext("asset_pattern", M.DEFAULT_ASSET_PATTERN),
   stems_folder = get_ext("stems_folder", M.DEFAULT_STEMS_FOLDER),
   per_asset = get_ext("per_asset", "0") == "1",
   format = get_ext("format", ""),
   files_open = get_ext("files_open", "1") == "1",
   assets_open = get_ext("assets_open", "1") == "1",
-  skip_silent = get_ext("skip_silent", "0") == "1",
+  stems_open = get_ext("stems_open", "1") == "1",
+  skip_silent = get_ext("skip_silent", TRACKS and "1" or "0") == "1",
   skip_single = get_ext("skip_single", "0") == "1",
+  remove_silent = get_ext("remove_silent", TRACKS and "1" or "0") == "1",
   close_when_done = get_ext("close_when_done", "0") == "1",
   open_when_done = get_ext("open_when_done", "0") == "1",
 }
@@ -758,7 +872,7 @@ local function save_opts()
   for k, v in pairs(opts) do
     if type(v) == "boolean" then v = v and "1" or "0" end
     if k == "stems_folder" and M.trim(v) == "" then v = NO_FOLDER end
-    reaper.SetExtState(EXT, k, v, true)
+    reaper.SetExtState(OPT_EXT, k, v, true)
   end
 end
 
@@ -803,8 +917,10 @@ end
 local function scan(proj, force)
   if proj ~= cur_proj then
     cur_proj = proj
-    local _, t = reaper.GetProjExtState(proj, EXT, "targets")
-    targets = M.parse_targets(t)
+    if not TRACKS then
+      local _, t = reaper.GetProjExtState(proj, EXT, "targets")
+      targets = M.parse_targets(t)
+    end
     local _, d = reaper.GetProjExtState(proj, EXT, "dest")
     dest = d or ""
     ui.plan, ui.results = nil, nil
@@ -820,6 +936,14 @@ local function scan(proj, force)
     state_count, last_scan = count, now
     tracks = M.read_tracks(proj)
     assets, skipped = M.find_assets(proj)
+    if TRACKS then
+      local sel = {}
+      for i = 0, reaper.CountSelectedTracks(proj) - 1 do
+        sel[#sel + 1] = reaper.GetTrackGUID(reaper.GetSelectedTrack(proj, i))
+      end
+      if M.serialize_targets(sel) ~= M.serialize_targets(targets) then ui.plan = nil end
+      targets = sel
+    end
   end
 end
 
@@ -844,13 +968,17 @@ local function make_job(proj, what)
     dest = active_dest(proj), stem_pattern = opts.stem_pattern, asset_pattern = opts.asset_pattern,
     stems_folder = opts.stems_folder, per_asset = opts.per_asset,
     format = P.by_name[opts.format] and opts.format or "", P = P, skip_silent = opts.skip_silent,
-    skip_single = opts.skip_silent and opts.skip_single,
+    skip_single = (opts.skip_silent or opts.remove_silent) and opts.skip_single,
+    remove_silent = opts.remove_silent,
   }
 end
 
+local NO_FILTERS = { hide_unnamed = false, folders_only = false }   -- Track Stem: the selection as is
+
 local function problem_for(proj, what)
   return M.export_problem({
-    what = what, assets = assets, rows = M.target_rows(targets, tracks, opts),
+    what = what, assets = assets, rows = M.target_rows(targets, tracks, TRACKS and NO_FILTERS or opts),
+    no_stems = TRACKS and "Select at least one track to export as a stem." or nil,
     stem_pattern = opts.stem_pattern, asset_pattern = opts.asset_pattern, stems_folder = opts.stems_folder,
     dest = active_dest(proj),
   })
@@ -877,8 +1005,8 @@ local function do_export(what)
     return
   end
   ui.results, ui.plan = res, nil
-  local written, total, skipped, single = M.count_files(res)
-  local text, status, complete = M.done_summary(written, total, skipped, M.ENGINE_LABELS[opts.engine], single)
+  local written, total, skipped, single, removed = M.count_files(res)
+  local text, status, complete = M.done_summary(written, total, skipped, M.ENGINE_LABELS[opts.engine], single, removed)
   toast(text, status == "ok" and 6 or 10)
   if opts.open_when_done and written > 0 then
     R.open_folder(R.results_folder(res, active_dest(proj)))
@@ -1166,20 +1294,27 @@ local function draw_render(proj)
     .. "(itself or, for a folder, its children) isn't written. A track whose sound\n"
     .. "comes only from FX, a synth or sends also counts as silent.")
   ImGui.SameLine(ctx, 0, 18)
-  ImGui.BeginDisabled(ctx, not opts.skip_silent)
+  local c9, v9 = UI.checkbox(ctx, "Remove stems that came out silent", opts.remove_silent)
+  if c9 then opts.remove_silent = v9; save_opts() end
+  UI.tip(ctx, "After the export, checks each stem's real level. A stem with no sound\n"
+    .. "(for example from blank MIDI or audio items, which REAPER still renders)\n"
+    .. "is deleted. Only files this export wrote are touched; asset files never are.")
+  ImGui.SetCursorPosX(ctx, 110)
+  local can_single = opts.skip_silent or opts.remove_silent
+  ImGui.BeginDisabled(ctx, not can_single)
   local c8, v8 = UI.checkbox(ctx, "Skip the stem when an asset has only one", opts.skip_single)
   ImGui.EndDisabled(ctx)
   if c8 then opts.skip_single = v8; save_opts(); ui.plan = nil end
   if UI.tooltips_on() and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenDisabled) then
     ImGui.SetTooltip(ctx, "When only one of an asset's stems has sound, that stem is the same as the\n"
       .. "asset's own render, so it isn't exported. The asset's render still is.\n"
-      .. (opts.skip_silent and "Uses the same guess as the silent check."
-        or "Needs \"Skip files that are likely silent\", which finds the stems with sound."))
+      .. (can_single and "Counts only the stems with sound."
+        or "Needs one of the silent options, which find the stems with sound."))
   end
   ImGui.SetCursorPosX(ctx, 110)
   local c6, v6 = UI.checkbox(ctx, "Close this window when done", opts.close_when_done)
   if c6 then opts.close_when_done = v6; save_opts() end
-  UI.tip(ctx, "Close this window after an export that wrote every file\n(files skipped as likely silent count as done).")
+  UI.tip(ctx, "Close this window after an export that wrote every file\n(files skipped or removed as silent count as done).")
   ImGui.SameLine(ctx, 0, 18)
   local c7, v7 = UI.checkbox(ctx, "Open render folder when done", opts.open_when_done)
   if c7 then opts.open_when_done = v7; save_opts() end
@@ -1253,6 +1388,39 @@ local function draw_assets()
   end
 end
 
+--- Track Stem Export Manager: the selected tracks, read-only.
+local function draw_selected_stems()
+  local by = M.index_tracks(tracks)
+  fold_heading("stems_open", "Stems", #targets > 0 and plural(#targets, "selected track") or nil)
+  if not opts.stems_open then return end
+  if #targets == 0 then
+    UI.text_faint(ctx, "Select the tracks to export as stems (each selected track becomes one stem).")
+    return
+  end
+  local h = math.min(#targets, 6) * UI.size.row_h + 2
+  if UI.begin_panel(ctx, "##stems", 0, h, { padding = false }) then
+    UI.virtual_list(ctx, #targets, UI.size.row_h, function(k)
+      local t = by[targets[k]]
+      if not t then return end
+      local tag, col
+      if not M.is_named(t) then tag, col = "unnamed", T.warn
+      elseif t.depth == 1 then tag = "folder" end
+      UI.list_row(ctx, "##s" .. k, { text = M.track_label(t), tag = tag, tag_col = col })
+      if tag == "unnamed" then UI.tip(ctx, "This track has no name, so its file has no track name.") end
+      if tag == "folder" then UI.tip(ctx, "A folder track: its stem has the audio of the tracks inside it.") end
+    end)
+    UI.end_panel(ctx)
+  end
+  local nested = M.nested_targets(targets, tracks)
+  if #nested == 1 then
+    UI.text_status(ctx, ("%s is inside %s, so its audio is in both stems."):format(
+      M.track_label(nested[1].child), M.track_label(nested[1].parent)), "warn")
+  elseif #nested > 1 then
+    UI.text_status(ctx, ("%d selected tracks are inside other selected tracks, so their audio is in both stems.")
+      :format(#nested), "warn")
+  end
+end
+
 local function draw_file_rows(id, passes, tag_for)
   if not opts.files_open then return end
   local rows = {}
@@ -1277,11 +1445,13 @@ end
 
 local function draw_files(proj)
   if ui.results then
-    local written, total, skipped, single = M.count_files(ui.results)
+    local written, total, skipped, single, removed = M.count_files(ui.results)
     fold_heading("files_open", "Last export", ("%d of %s written%s"):format(written, plural(total, "file"),
-      M.left_out_text(skipped, single)),
+      M.left_out_text(skipped, single, removed)),
       written < total and T.error or nil)
     draw_file_rows("##results", ui.results, function(f)
+      if f.removed == "silent" then return "removed (silent)", T.text_faint end
+      if f.removed == "single" then return "removed (single)", T.text_faint end
       if f.exists then return "written", T.ok end
       return "missing", T.error
     end)
@@ -1369,14 +1539,14 @@ local function loop()
   UI.push_theme(ctx)
   local visible, open = UI.begin_window(ctx, {
     update_monitor = update_monitor,
-    title = "Region Stem Export Manager", id = SCRIPT_TITLE, context = project_label(proj), tips = true,
+    title = WINDOW_TITLE, id = SCRIPT_TITLE, context = project_label(proj), tips = true,
     w = 760, h = 760, min_w = 640, min_h = 240, fixed = true,
     fit_w = fit_width, fit_h = fit_height,
   })
   if visible then
     ImGui.BeginGroup(ctx)
     draw_assets()
-    draw_stems()
+    if TRACKS then draw_selected_stems() else draw_stems() end
     draw_render(proj)
     draw_files(proj)
     draw_footer(proj)

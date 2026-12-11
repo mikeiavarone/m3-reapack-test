@@ -4,6 +4,17 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.5.3 · 2026-12-11
+
+### Track Stem Export Manager (new, Beta)
+- New in M3 Render: **Track Stem Export Manager**, for sessions where everything sits under one mix bus and you want each layer track as its own stem. It works just like Region Stem Export Manager, but the stems are **the tracks you have selected** in REAPER: select the folder items (the assets) and the tracks, then export.
+- Every option from Region Stem Export Manager is there, including skipping likely silent files and skipping the stem when an asset has only one, which keeps the file count down when most layers only play in some assets.
+- The first time you open it, it's set up like the team's manual process: Regions + matrix, skip likely silent files, remove stems that came out silent, and stems named `Asset_STEM_Track`.
+
+### Region Stem Export Manager and Track Stem Export Manager
+- New option: **Remove stems that came out silent**. REAPER's "likely silent" check still renders a stem when its track has blank MIDI or silent audio items (handy as visual placeholders), so you got empty stems to delete by hand. This checks each stem's real level after the export and deletes the silent ones. Only stems this export just wrote are touched, never the asset files.
+- **Skip the stem when an asset has only one** now also works with that option: once the silent stems are removed, an asset left with one stem loses that one too.
+
 ## 0.5.2 · 2026-12-11
 
 ### Region Stem Export Manager
