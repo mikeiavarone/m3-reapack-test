@@ -4,6 +4,14 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.5.2 · 2026-12-11
+
+### Region Stem Export Manager
+- New option: **Skip files that are likely silent**, REAPER's own render option. A stem with no audio items over an asset's range isn't written, so you don't get empty stem files. REAPER decides this from the items, not by listening: a track whose sound comes only from a synth, FX or sends counts as silent too. After an export the window says how many files were skipped.
+- New option under it: **Skip the stem when an asset has only one**. When only one of an asset's stems has sound, that stem is the same as the asset's own file, so it isn't exported (the asset's file still is). No more deleting those by hand.
+- New options: **Close this window when done** and **Open render folder when done**, like in Multiple Preset Render.
+- The **Assets** list at the top now folds up like the file list: click its heading.
+
 ## 0.5.1 · 2026-12-11
 
 ### Track folder actions

@@ -26,6 +26,12 @@
   Afterwards the project's render settings, track and item selection, regions
   and matrix entries are as they were. Nothing here adds an undo point.
 
+  Options (2026-12-11): skip files that are likely silent (REAPER's own
+  render option, on for the export only), and with it skip the stem of an
+  asset that has only one (the asset's own render is still exported);
+  close the window and open the render folder when an export is done; the
+  Assets list folds up.
+
   The table at the top is pure Lua (tests: ../_Tests/M3_Render_Region Stem
   Export Manager Tests.lua, with M3_REGION_STEM_EXPORT_CORE set). Needs
   ReaImGui 0.10+, _Lib/ (the M3 look) and Multiple Preset Render, in this
@@ -72,6 +78,13 @@ function M.settings_value(cur, bits) return (math.floor(cur) & ~M.CLEAR_MASK) | 
 --- RENDER_TAILFLAG with the tail off for the bounds the engine uses
 --- (&1 custom time bounds, &8 markers/regions).
 function M.tail_value(cur, engine) return math.floor(cur) & ~(engine == "matrix" and 8 or 1) end
+
+--- RENDER_ADDTOPROJ with REAPER's "do not render files that are likely
+--- silent" (&2) on or off; "add rendered files to project" (&1) is kept.
+function M.addtoproj_value(cur, skip_silent)
+  local v = math.floor(cur or 0) & ~2
+  return skip_silent and (v | 2) or v
+end
 
 --- RENDER_BOUNDSFLAG: 0 custom time bounds, 3 all project regions.
 function M.bounds_flag(engine) return engine == "matrix" and 3 or 0 end
@@ -326,16 +339,49 @@ function M.parse_recovery(s)
   return rec
 end
 
---- Written and total file counts of a result list.
+--- Files a pass would write with nothing skipped. kind: "asset"|"stems";
+--- n_assets: the assets in the pass; n_stems: the stem tracks.
+function M.expected_files(kind, n_assets, n_stems)
+  return kind == "stems" and n_assets * n_stems or n_assets
+end
+
+--- Written and total file counts of a result list, how many files REAPER
+--- left out as likely silent (passes carry `expected`), and how many lone
+--- stems were left out because their asset had only one (passes carry `single`).
 function M.count_files(results)
-  local written, total = 0, 0
+  local written, total, skipped, single = 0, 0, 0, 0
   for _, r in ipairs(results or {}) do
     for _, f in ipairs(r.files) do
       total = total + 1
       if f.exists then written = written + 1 end
     end
+    local s = r.single or 0
+    single = single + s
+    if r.expected and r.expected > #r.files + s then skipped = skipped + r.expected - #r.files - s end
   end
-  return written, total
+  return written, total, skipped, single
+end
+
+--- The extra part of a heading or message: ", 2 skipped as likely silent, 1 single stem left out".
+function M.left_out_text(skipped, single)
+  local t = ""
+  if (skipped or 0) > 0 then t = t .. (", %d skipped as likely silent"):format(skipped) end
+  if (single or 0) > 0 then t = t .. (", %d single stem%s left out"):format(single, single == 1 and "" or "s") end
+  return t
+end
+
+--- What an export's result means. REAPER leaves likely-silent files out of
+--- its list, so `skipped` comes from count_files; missing files (listed but
+--- not written) mean the render was canceled or failed.
+--- Returns text, status ("ok"|"warn"), complete (true when nothing failed).
+function M.done_summary(written, total, skipped, engine_label, single)
+  local function files(n) return ("%d file%s"):format(n, n == 1 and "" or "s") end
+  local missing = total - written
+  local skip = M.left_out_text(skipped, single)
+  if missing == 0 then
+    return ("Done: %s written%s (%s engine)."):format(files(written), skip, engine_label or ""), "ok", true
+  end
+  return ("%d of %s written, %d missing (canceled?)%s."):format(written, files(total), missing, skip), "warn", false
 end
 
 if rawget(_G, "M3_REGION_STEM_EXPORT_CORE") then return M end
@@ -531,7 +577,8 @@ local function sets(proj, k, v) reaper.GetSetProjectInfo_String(proj, k, v, true
 --- Runs an export, or with dry = true only lists its files.
 --- job: { engine, mode, what, targets (guids), dest, stem_pattern,
 ---        asset_pattern, stems_folder, per_asset, format (preset name or ""),
----        P (parsed presets) }
+---        skip_silent, skip_single (leave out an asset's stem when it's
+---        its only one; needs skip_silent), P (parsed presets) }
 --- Returns { {index, kind, label, files = { {path, exists} }} }. Everything
 --- is put back afterwards, also on error (then the error is raised again).
 function M.export(proj, job, assets, dry)
@@ -551,6 +598,7 @@ function M.export(proj, job, assets, dry)
     if not dry then reaper.RecursiveCreateDirectory(job.dest, 0) end
     local cur_settings = snap.num.RENDER_SETTINGS
     local cur_tail = snap.num.RENDER_TAILFLAG
+    set(proj, "RENDER_ADDTOPROJ", M.addtoproj_value(snap.num.RENDER_ADDTOPROJ, job.skip_silent))
 
     if job.engine == "matrix" then
       -- Isolate: take every region's matrix entries off, remembering them,
@@ -582,15 +630,35 @@ function M.export(proj, job, assets, dry)
       set(proj, "RENDER_TAILFLAG", M.tail_value(cur_tail, job.engine))
       set(proj, "RENDER_BOUNDSFLAG", M.bounds_flag(job.engine))
       local label
+      local lone = pass.kind == "stems" and job.skip_single and job.skip_silent
+      local single = 0
       if job.engine == "matrix" then
         local tracks = pass.kind == "stems" and stems or { reaper.GetMasterTrack(proj) }
         local master_g = { reaper.GetTrackGUID(reaper.GetMasterTrack(proj)) }
-        for _, idx in ipairs(temp) do
-          set_matrix(proj, idx, job.targets, -1)
-          set_matrix(proj, idx, master_g, -1)
+        local function clear_all()
+          for _, idx in ipairs(temp) do
+            set_matrix(proj, idx, job.targets, -1)
+            set_matrix(proj, idx, master_g, -1)
+          end
+        end
+        local function add(idx)
           for _, tr in ipairs(tracks) do reaper.SetRegionRenderMatrix(proj, idx, tr, 1) end
         end
         sets(proj, "RENDER_PATTERN", M.trim(pattern))
+        -- Lone stems: ask REAPER, one region at a time, how many stems it
+        -- would write (likely-silent ones are left out of the list).
+        local keep = {}
+        for k in ipairs(temp) do keep[k] = true end
+        if lone then
+          for k, idx in ipairs(temp) do
+            clear_all()
+            add(idx)
+            local _, t = reaper.GetSetProjectInfo_String(proj, "RENDER_TARGETS", "", false)
+            if #R.split_targets(t) == 1 then keep[k] = false; single = single + 1 end
+          end
+        end
+        clear_all()
+        for k, idx in ipairs(temp) do if keep[k] then add(idx) end end
         label = pass.kind == "stems" and "Stems" or "Assets"
       else
         local a = assets[pass.assets[1]]
@@ -602,10 +670,12 @@ function M.export(proj, job, assets, dry)
       end
       local _, t = reaper.GetSetProjectInfo_String(proj, "RENDER_TARGETS", "", false)
       local paths = R.split_targets(t)
+      if lone and job.engine ~= "matrix" and #paths == 1 then paths, single = {}, 1 end
       if not dry and #paths > 0 then reaper.Main_OnCommand(42230, 0) end -- render, most recent settings, auto-close
       local files = {}
       for _, path in ipairs(paths) do files[#files + 1] = { path = path, exists = R.exists(path) } end
-      out[#out + 1] = { index = pi, kind = pass.kind, label = label, files = files }
+      out[#out + 1] = { index = pi, kind = pass.kind, label = label, files = files, single = single,
+        expected = M.expected_files(pass.kind, job.engine == "matrix" and #assets or #pass.assets, #stems) }
     end
   end)
 
@@ -673,6 +743,11 @@ local opts = {
   per_asset = get_ext("per_asset", "0") == "1",
   format = get_ext("format", ""),
   files_open = get_ext("files_open", "1") == "1",
+  assets_open = get_ext("assets_open", "1") == "1",
+  skip_silent = get_ext("skip_silent", "0") == "1",
+  skip_single = get_ext("skip_single", "0") == "1",
+  close_when_done = get_ext("close_when_done", "0") == "1",
+  open_when_done = get_ext("open_when_done", "0") == "1",
 }
 if opts.engine ~= "matrix" then opts.engine = "bounds" end
 if opts.mode ~= "track" then opts.mode = "master" end
@@ -692,6 +767,7 @@ local ui = {
   run = nil,          -- "asset"|"stems"|"both": export at the start of the next frame
   plan = nil,         -- Preview: { passes, conflicts }
   results = nil,      -- after an export
+  close = false,      -- close the window after this frame
   toast = nil, toast_until = 0,
 }
 local function show_popup(p) ui.popup, ui.popup_pending = p, true end
@@ -767,7 +843,8 @@ local function make_job(proj, what)
     engine = opts.engine, mode = opts.mode, what = what, targets = targets,
     dest = active_dest(proj), stem_pattern = opts.stem_pattern, asset_pattern = opts.asset_pattern,
     stems_folder = opts.stems_folder, per_asset = opts.per_asset,
-    format = P.by_name[opts.format] and opts.format or "", P = P,
+    format = P.by_name[opts.format] and opts.format or "", P = P, skip_silent = opts.skip_silent,
+    skip_single = opts.skip_silent and opts.skip_single,
   }
 end
 
@@ -800,12 +877,13 @@ local function do_export(what)
     return
   end
   ui.results, ui.plan = res, nil
-  local written, total = M.count_files(res)
-  if written == total then
-    toast(("Done: %s written (%s engine)."):format(plural(written, "file"), M.ENGINE_LABELS[opts.engine]))
-  else
-    toast(("%d of %s written, %d missing (canceled?)."):format(written, plural(total, "file"), total - written), 10)
+  local written, total, skipped, single = M.count_files(res)
+  local text, status, complete = M.done_summary(written, total, skipped, M.ENGINE_LABELS[opts.engine], single)
+  toast(text, status == "ok" and 6 or 10)
+  if opts.open_when_done and written > 0 then
+    R.open_folder(R.results_folder(res, active_dest(proj)))
   end
+  if opts.close_when_done and complete then ui.close = true end
 end
 
 local function export_clicked(what)
@@ -894,40 +972,6 @@ end
 local function heading(label, right, right_col) UI.section(ctx, label, right, right_col, true) end
 
 local function fmt_time(s) return ("%.3f"):format(s) end
-
-local function draw_assets()
-  heading("Assets", #assets > 0 and plural(#assets, "folder item") or nil)
-  if #assets == 0 then
-    UI.text_faint(ctx, "Select the NVK folder items of the assets to export.")
-    if skipped > 0 then
-      UI.text_faint(ctx, ("%s selected, none of them folder items."):format(plural(skipped, "item")))
-    end
-    return
-  end
-  local problems = {}
-  for _, pr in ipairs(M.asset_problems(assets)) do problems[pr.index] = pr.text end
-  local h = math.min(#assets, 5) * UI.size.row_h + 2
-  if UI.begin_panel(ctx, "##assets", 0, h, { padding = false }) then
-    UI.virtual_list(ctx, #assets, UI.size.row_h, function(k)
-      local a = assets[k]
-      local tag, col
-      if problems[k] then tag, col = "problem", T.error
-      elseif a.from == "marker" then tag = "from marker" end
-      UI.list_row(ctx, "##a" .. k, {
-        prefix = tostring(k), prefix_w = 22, text = a.name ~= "" and a.name or "(no name)",
-        text_col = problems[k] and T.error or nil,
-        right = ("%s \u{2013} %s s  (%s s)"):format(fmt_time(a.pos), fmt_time(a.pos + a.len), fmt_time(a.len)),
-        tag = tag, tag_col = col,
-      })
-      if problems[k] then UI.tip(ctx, "This asset " .. problems[k] .. ".") end
-      if not problems[k] and a.from == "marker" then UI.tip(ctx, "The folder item has no name, so the marker at its start names it.") end
-    end)
-    UI.end_panel(ctx)
-  end
-  if skipped > 0 then
-    UI.text_faint(ctx, ("%s selected that aren't folder items are skipped."):format(plural(skipped, "other item")))
-  end
-end
 
 --- One stem row: a track dropdown and a remove button. Returns "remove" or nil.
 local function draw_target_row(i, row, visible)
@@ -1113,27 +1157,99 @@ local function draw_render(proj)
   for i = 1, 3 do
     if problems[i] then ImGui.SetCursorPosX(ctx, 110); UI.text_status(ctx, problems[i], "error") end
   end
+
+  label_col("Options")
+  local c5, v5 = UI.checkbox(ctx, "Skip files that are likely silent", opts.skip_silent)
+  if c5 then opts.skip_silent = v5; save_opts(); ui.plan = nil end
+  UI.tip(ctx, "REAPER's \"Do not render files that are likely silent\", on for these exports only.\n"
+    .. "REAPER guesses from media items: a stem with no items over an asset's range\n"
+    .. "(itself or, for a folder, its children) isn't written. A track whose sound\n"
+    .. "comes only from FX, a synth or sends also counts as silent.")
+  ImGui.SameLine(ctx, 0, 18)
+  ImGui.BeginDisabled(ctx, not opts.skip_silent)
+  local c8, v8 = UI.checkbox(ctx, "Skip the stem when an asset has only one", opts.skip_single)
+  ImGui.EndDisabled(ctx)
+  if c8 then opts.skip_single = v8; save_opts(); ui.plan = nil end
+  if UI.tooltips_on() and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenDisabled) then
+    ImGui.SetTooltip(ctx, "When only one of an asset's stems has sound, that stem is the same as the\n"
+      .. "asset's own render, so it isn't exported. The asset's render still is.\n"
+      .. (opts.skip_silent and "Uses the same guess as the silent check."
+        or "Needs \"Skip files that are likely silent\", which finds the stems with sound."))
+  end
+  ImGui.SetCursorPosX(ctx, 110)
+  local c6, v6 = UI.checkbox(ctx, "Close this window when done", opts.close_when_done)
+  if c6 then opts.close_when_done = v6; save_opts() end
+  UI.tip(ctx, "Close this window after an export that wrote every file\n(files skipped as likely silent count as done).")
+  ImGui.SameLine(ctx, 0, 18)
+  local c7, v7 = UI.checkbox(ctx, "Open render folder when done", opts.open_when_done)
+  if c7 then opts.open_when_done = v7; save_opts() end
+  UI.tip(ctx, "Open the folder the files went to after an export.\n"
+    .. "When assets and stems are in different folders, opens the render folder.")
 end
 
-local function files_heading(label, right, right_col)
+--- A section heading with a chevron that folds the section; key names the
+--- saved option ("files_open"|"assets_open").
+local function fold_heading(key, label, right, right_col)
   ImGui.Dummy(ctx, 0, 4)
   local x0, y0 = ImGui.GetCursorScreenPos(ctx)
   local avail = ImGui.GetContentRegionAvail(ctx)
   local text = tostring(label):upper()
   local tw, th = UI.text_size(ctx, text, "bold", UI.size.title)
   local icon = th + 2
-  if ImGui.InvisibleButton(ctx, "##fold_files", icon + 6 + tw, th) then
-    opts.files_open = not opts.files_open
+  if ImGui.InvisibleButton(ctx, "##fold_" .. key, icon + 6 + tw, th) then
+    opts[key] = not opts[key]
     save_opts()
   end
   local hovered = ImGui.IsItemHovered(ctx)
   local dl = ImGui.GetWindowDrawList(ctx)
   local col = hovered and T.text or T.text_dim
-  UI.draw_icon(dl, opts.files_open and "chevron_down" or "chevron_right", x0 + icon / 2, y0 + th / 2, icon * 0.6, col)
+  UI.draw_icon(dl, opts[key] and "chevron_down" or "chevron_right", x0 + icon / 2, y0 + th / 2, icon * 0.6, col)
   UI.draw_text(ctx, dl, "bold", UI.size.title, x0 + icon + 6, y0, col, text)
   if right and right ~= "" then
     local rw, rh = UI.text_size(ctx, right, "regular", UI.size.small)
     UI.draw_text(ctx, dl, "regular", UI.size.small, x0 + avail - rw, y0 + (th - rh) / 2, right_col or T.text_faint, right)
+  end
+end
+
+local function draw_assets()
+  local problems = {}
+  for _, pr in ipairs(M.asset_problems(assets)) do problems[pr.index] = pr.text end
+  local n_problems = 0
+  for _ in pairs(problems) do n_problems = n_problems + 1 end
+  local right, right_col
+  if #assets > 0 then
+    right = plural(#assets, "folder item")
+    if n_problems > 0 then right, right_col = right .. " \u{00B7} " .. plural(n_problems, "problem"), T.error end
+  end
+  fold_heading("assets_open", "Assets", right, right_col)
+  if not opts.assets_open then return end
+  if #assets == 0 then
+    UI.text_faint(ctx, "Select the NVK folder items of the assets to export.")
+    if skipped > 0 then
+      UI.text_faint(ctx, ("%s selected, none of them folder items."):format(plural(skipped, "item")))
+    end
+    return
+  end
+  local h = math.min(#assets, 5) * UI.size.row_h + 2
+  if UI.begin_panel(ctx, "##assets", 0, h, { padding = false }) then
+    UI.virtual_list(ctx, #assets, UI.size.row_h, function(k)
+      local a = assets[k]
+      local tag, col
+      if problems[k] then tag, col = "problem", T.error
+      elseif a.from == "marker" then tag = "from marker" end
+      UI.list_row(ctx, "##a" .. k, {
+        prefix = tostring(k), prefix_w = 22, text = a.name ~= "" and a.name or "(no name)",
+        text_col = problems[k] and T.error or nil,
+        right = ("%s \u{2013} %s s  (%s s)"):format(fmt_time(a.pos), fmt_time(a.pos + a.len), fmt_time(a.len)),
+        tag = tag, tag_col = col,
+      })
+      if problems[k] then UI.tip(ctx, "This asset " .. problems[k] .. ".") end
+      if not problems[k] and a.from == "marker" then UI.tip(ctx, "The folder item has no name, so the marker at its start names it.") end
+    end)
+    UI.end_panel(ctx)
+  end
+  if skipped > 0 then
+    UI.text_faint(ctx, ("%s selected that aren't folder items are skipped."):format(plural(skipped, "other item")))
   end
 end
 
@@ -1161,8 +1277,9 @@ end
 
 local function draw_files(proj)
   if ui.results then
-    local written, total = M.count_files(ui.results)
-    files_heading("Last export", ("%d of %s written"):format(written, plural(total, "file")),
+    local written, total, skipped, single = M.count_files(ui.results)
+    fold_heading("files_open", "Last export", ("%d of %s written%s"):format(written, plural(total, "file"),
+      M.left_out_text(skipped, single)),
       written < total and T.error or nil)
     draw_file_rows("##results", ui.results, function(f)
       if f.exists then return "written", T.ok end
@@ -1193,7 +1310,9 @@ local function draw_files(proj)
   for _, p in ipairs(ui.plan.passes) do
     for _, f in ipairs(p.files) do n = n + 1; if f.exists and not f.conflict then ex = ex + 1 end end
   end
-  files_heading("Output files", ("%s \u{00B7} %s engine"):format(plural(n, "file"), M.ENGINE_LABELS[opts.engine]))
+  local _, _, skipped, single = M.count_files(ui.plan.passes)
+  fold_heading("files_open", "Output files", ("%s%s \u{00B7} %s engine"):format(plural(n, "file"),
+    M.left_out_text(skipped, single), M.ENGINE_LABELS[opts.engine]))
   for _, c in ipairs(ui.plan.conflicts) do
     UI.text_status(ctx, "More than once: " .. R.file_name(c.path), "error")
   end
@@ -1225,7 +1344,7 @@ local function draw_footer(proj)
     end
   end
   if ui.toast and reaper.time_precise() < ui.toast_until then
-    UI.text_status(ctx, ui.toast, ui.toast:find("missing") and "warn" or "ok")
+    UI.text_status(ctx, ui.toast, ui.toast:find("missing", 1, true) and "warn" or "ok")
   end
 end
 
@@ -1270,7 +1389,7 @@ local function loop()
     UI.end_window(ctx)
   end
   UI.pop_theme(ctx)
-  if open then reaper.defer(loop) end
+  if open and not ui.close then reaper.defer(loop) end
 end
 
 reaper.atexit(save_opts)
