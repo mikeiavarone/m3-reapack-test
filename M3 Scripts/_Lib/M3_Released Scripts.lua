@@ -7,6 +7,7 @@
 -- 2026-12-08: Pitch Mode Menu Dropdown, for 0.3.0.
 -- 2026-12-10: Floating Notes and the Pomodoro Start or Pause, Reset and Skip actions, for 0.4.0.
 -- 2026-12-11: Region Stem Export Manager, the four track folder actions and Script Window Themes, for 0.5.0.
+-- 2026-12-11 (after 0.5.0): "Up a Folder Level" renamed "- Below Parent", and "- Above Parent" added, for the next release.
 return {
   "M3 Setup/M3_Setup_Batch Color Markers.lua",
   "M3 Setup/M3_Setup_Create Spaced Markers.lua",
@@ -31,7 +32,8 @@ return {
   "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Separate Muted Items Continuous Downward.lua",
   "M3 Organize/M3_Organize_Add Child Track to Selected Track.lua",
   "M3 Organize/M3_Organize_Add Child Track to Selected Track with Parent Color.lua",
-  "M3 Organize/M3_Organize_Move Selected Tracks Up a Folder Level.lua",
+  "M3 Organize/M3_Organize_Move Selected Tracks Up a Folder Level - Above Parent.lua",
+  "M3 Organize/M3_Organize_Move Selected Tracks Up a Folder Level - Below Parent.lua",
   "M3 Organize/M3_Organize_Move Selected Tracks Down a Folder Level.lua",
   "M3 Render/M3_Render_Multiple Preset Render.lua",
   "M3 Render/M3_Render_Region Stem Export Manager.lua",

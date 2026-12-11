@@ -4,6 +4,11 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.5.1 · 2026-12-11
+
+### Track folder actions
+- **Move Selected Tracks Up a Folder Level** now comes in two versions. **- Above Parent** (new) puts the track just above its folder track: a track inside track 30 lands right above track 30. **- Below Parent** is the one from 0.5.0, which puts it just below the folder. If you gave the old one a shortcut, set it again on the version you want.
+
 ## 0.5.0 · 2026-12-11
 
 ### Script Window Themes (new, Beta)

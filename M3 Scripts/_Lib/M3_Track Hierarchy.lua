@@ -4,7 +4,8 @@
   local H = dofile(lib .. "M3_Track Hierarchy.lua")
   H.run("add_child")  -- Add Child Track to Selected Track
   H.run("add_child", { parent_color = true }) -- ... with Parent Color
-  H.run("outdent")    -- Move Selected Tracks Up a Folder Level
+  H.run("outdent")    -- Move Selected Tracks Up a Folder Level - Below Parent
+  H.run("outdent_above") -- Move Selected Tracks Up a Folder Level - Above Parent
   H.run("indent")     -- Move Selected Tracks Down a Folder Level
 
   The track list is handled as levels (how deep each track is nested: 0 = top),
@@ -21,6 +22,9 @@
   - indent: the track (with its children) becomes the last child of the nearest
     track above it at the same level, which becomes a folder if it wasn't. No
     track moves. The first track in a folder, or in the project, stays put.
+  - outdent_above: the track (with its children) leaves its folder and lands
+    right above that folder's track, at the folder's level. With several
+    tracks selected they keep their order.
   - outdent: the track (with its children) leaves its folder and lands right
     after that folder, at the folder's level. If it was already the last child it
     doesn't move. Top-level tracks stay put.
@@ -122,24 +126,37 @@ function M.plan_indent(levels, i)
 end
 
 -- Outdent: returns { order = old indexes in their new order, levels = new levels,
--- from = i, to = index the block starts at afterwards, moved = bool }, or nil at
--- the top level.
-function M.plan_outdent(levels, i)
+-- from = i, to = index the block starts at afterwards, moved = bool,
+-- before = 0-based index to pass to ReorderSelectedTracks }, or nil at the top
+-- level. above = true puts the block right above its parent track; otherwise
+-- it goes right after the parent's folder.
+function M.plan_outdent(levels, i, above)
   local parent = M.parent_of(levels, i)
   if not parent then return nil end
   local last = M.subtree_end(levels, i)
   local parent_last = M.subtree_end(levels, parent)
-  local order = {}
-  for j = 1, i - 1 do order[#order + 1] = j end
-  for j = last + 1, parent_last do order[#order + 1] = j end
-  local to = #order + 1
-  for j = i, last do order[#order + 1] = j end
-  for j = parent_last + 1, #levels do order[#order + 1] = j end
+  local order, to, before, moved = {}, nil, nil, true
+  if above then
+    for j = 1, parent - 1 do order[#order + 1] = j end
+    to = #order + 1
+    for j = i, last do order[#order + 1] = j end
+    for j = parent, i - 1 do order[#order + 1] = j end
+    for j = last + 1, #levels do order[#order + 1] = j end
+    before = parent - 1           -- the parent track's 0-based index
+  else
+    for j = 1, i - 1 do order[#order + 1] = j end
+    for j = last + 1, parent_last do order[#order + 1] = j end
+    to = #order + 1
+    for j = i, last do order[#order + 1] = j end
+    for j = parent_last + 1, #levels do order[#order + 1] = j end
+    before = parent_last          -- the track after the parent's folder, 0-based
+    moved = last ~= parent_last
+  end
   local out = {}
   for k, j in ipairs(order) do
     out[k] = levels[j] - ((j >= i and j <= last) and 1 or 0)
   end
-  return { order = order, levels = out, from = i, to = to, moved = last ~= parent_last }
+  return { order = order, levels = out, from = i, to = to, moved = moved, before = before }
 end
 
 -- Applies a whole run to a plain model, for tests and for planning in REAPER.
@@ -173,9 +190,12 @@ function M.simulate(op, ids, levels, selected)
       if new_levels then levels = new_levels; done = done + 1 end
     end
     select_after = all_sel
-  elseif op == "outdent" then
-    for k = #sel_ids, 1, -1 do
-      local plan = M.plan_outdent(levels, index_of(sel_ids[k]))
+  elseif op == "outdent" or op == "outdent_above" then
+    -- Below: bottom to top; above: top to bottom. Either way they keep their order.
+    local above = op == "outdent_above"
+    for n = 1, #sel_ids do
+      local k = above and n or (#sel_ids + 1 - n)
+      local plan = M.plan_outdent(levels, index_of(sel_ids[k]), above)
       if plan then
         local new_ids = {}
         for p, j in ipairs(plan.order) do new_ids[p] = ids[j] end
@@ -197,7 +217,8 @@ if rawget(_G, "M3_TRACK_HIERARCHY_CORE") or not reaper then return M end
 local UNDO = {
   add_child = "M3: Add child track",
   indent = "M3: Move tracks down a folder level",
-  outdent = "M3: Move tracks up a folder level",
+  outdent = "M3: Move tracks up a folder level (below parent)",
+  outdent_above = "M3: Move tracks up a folder level (above parent)",
 }
 
 local function read_levels()
@@ -274,16 +295,16 @@ function M.run(op, opts)
   else
     local user_sel = {}
     for s = 0, reaper.CountSelectedTracks(0) - 1 do user_sel[#user_sel + 1] = reaper.GetSelectedTrack(0, s) end
-    for k = #chosen, 1, -1 do
+    local above = op == "outdent_above"
+    for n = 1, #chosen do
+      local k = above and n or (#chosen + 1 - n)
       local _, cur = read_levels()
-      local plan = M.plan_outdent(cur, index_of(chosen[k]))
+      local plan = M.plan_outdent(cur, index_of(chosen[k]), above)
       if plan then
         if plan.moved then
           -- Moving a folder track brings its children along.
-          -- It goes before the track that follows the parent's folder now; that
-          -- track's 0-based index equals the folder's last 1-based index.
           select_only({ chosen[k] })
-          reaper.ReorderSelectedTracks(M.subtree_end(cur, M.parent_of(cur, plan.from)), 0)
+          reaper.ReorderSelectedTracks(plan.before, 0)
         end
         write_levels(plan.levels)
       end

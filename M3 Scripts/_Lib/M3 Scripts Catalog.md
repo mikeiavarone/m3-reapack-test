@@ -81,7 +81,11 @@ Made by the publish step from the full catalog. Do not edit.
 - **Status:** Beta
 - **What it does:** the same as Add Child Track to Selected Track, but the new track takes its parent's color instead of the default new-track color. A parent with no color of its own leaves the new track with REAPER's default.
 
-#### M3_Organize_Move Selected Tracks Up a Folder Level
+#### M3_Organize_Move Selected Tracks Up a Folder Level - Above Parent
+- **Status:** Beta
+- **What it does:** moves each selected track, with its children, out of its folder to just above that folder's track, one level up. For example, a child of track 30 lands right above track 30. A subfolder becomes a folder of its own. Top-level tracks stay put. With several tracks selected they keep their order. One undo point, none when nothing can move.
+
+#### M3_Organize_Move Selected Tracks Up a Folder Level - Below Parent
 - **Status:** Beta
 - **What it does:** moves each selected track, with its children, out of its folder to just after that folder, one level up. A subfolder becomes a folder of its own. The last child of a folder only changes level and doesn't move. Top-level tracks stay put. With several tracks selected they keep their order. One undo point, none when nothing can move.
 
