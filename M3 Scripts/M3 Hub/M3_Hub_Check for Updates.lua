@@ -32,6 +32,7 @@ end
 local ctx = ImGui.CreateContext(title)
 UI.attach(ctx, ImGui)
 local bundle, latest, update_available, status, request
+local syncing, next_sync_check = false, 0
 
 if not from_indicator then r.atexit(function() M.dispose(request) end) end
 local function show_result()
@@ -43,7 +44,7 @@ local function show_result()
   elseif bundle.pinned then
     status = "An update is available. Unpin M3 Workflow in ReaPack to apply it."
   else
-    status = "An update is available. In ReaPack, right-click M3 Workflow, choose Update, then click Apply. If the new version is missing, choose Refresh repositories first."
+    status = "An update is available. Update Now runs ReaPack's Synchronize packages, which downloads and installs it (along with any other ReaPack updates)."
   end
 end
 
@@ -72,9 +73,21 @@ local function poll()
   show_result()
 end
 
+-- After Update Now, watch the installed version until the new one is in.
+local function watch_sync()
+  if not syncing or r.time_precise() < next_sync_check then return end
+  next_sync_check = r.time_precise() + 1
+  local current = M.installed_bundle(r, path)
+  if current and latest and r.ReaPack_CompareVersions(current.version, latest) >= 0 then
+    bundle, syncing, update_available = current, false, false
+    status = "Updated to " .. current.version .. ". Close and reopen any open M3 windows to use the new version."
+  end
+end
+
 local function loop()
   poll()
-  local open_browser = false
+  watch_sync()
+  local open_browser, sync_now = false, false
   UI.push_theme(ctx)
   local visible, open = UI.begin_window(ctx, { title = "Check for Updates", w = 480, h = 280 })
   if visible then
@@ -85,7 +98,15 @@ local function loop()
     ImGui.Spacing(ctx)
 
     if update_available then
-      open_browser = ImGui.Button(ctx, bundle.pinned and "Open ReaPack" or "Update Now")
+      if bundle.pinned then
+        open_browser = ImGui.Button(ctx, "Open ReaPack")
+      elseif syncing then
+        ImGui.BeginDisabled(ctx)
+        UI.button(ctx, "Updating…", nil, nil, "success")
+        ImGui.EndDisabled(ctx)
+      else
+        sync_now = UI.button(ctx, "Update Now", nil, nil, "success")
+      end
       if notifications then
         ImGui.SameLine(ctx)
         if ImGui.Button(ctx, "Remind Me Later") then
@@ -108,7 +129,15 @@ local function loop()
     UI.end_window(ctx)
   end
   UI.pop_theme(ctx)
-  if open_browser then
+  if sync_now then
+    if M.synchronize(r) then
+      syncing, next_sync_check = true, 0
+      status = "ReaPack is downloading and installing the update. Its report window lists what changed."
+      r.defer(loop)
+    else
+      r.ReaPack_BrowsePackages('"M3 Workflow"')
+    end
+  elseif open_browser then
     r.ReaPack_BrowsePackages('"M3 Workflow"')
   elseif open then
     r.defer(loop)

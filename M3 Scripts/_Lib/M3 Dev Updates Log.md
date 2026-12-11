@@ -4,6 +4,31 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.5.0 · 2026-12-11
+
+### Script Window Themes (new, Beta)
+- New in M3 Hub: **Script Window Themes**, for trying different looks for the M3 script windows (not REAPER's own theme). It comes with Mac-style Light, Mac-style Dark, Plugin-style and High Contrast, next to M3 Default.
+- Click a theme to preview it in Script Window Themes, with a sample of every kind of button, slider and list. **Use for all M3 windows** switches every M3 window to it, and open windows change within a second. **Back to M3 Default for all windows** undoes it.
+- **Edit** changes any colour, the text sizes, the rounding and spacing, and the font (Inter, or your computer's own interface font). Save your version under My themes.
+
+### Check for Updates
+- **Update Now** now installs the update: it runs ReaPack's Synchronize packages, which fetches the latest list and installs the new version (and any other ReaPack updates you have), then tells you when it's done. Before, it only opened ReaPack's package browser, where the new version often didn't show yet.
+- The **Update available** button in the top bar of M3 windows is now green and bold, so it's easier to spot.
+
+### Track folder actions (new, Beta)
+- **Add Child Track to Selected Track:** adds a new track inside the selected track, at the bottom of its folder, and selects it. A track that isn't a folder yet becomes one.
+- **Add Child Track to Selected Track with Parent Color:** the same, but the new track takes the folder track's color instead of your default track color.
+- **Move Selected Tracks Up a Folder Level:** takes the selected track (and anything inside it) out of its folder and puts it just below that folder. Handy for turning a subfolder into a folder of its own.
+- **Move Selected Tracks Down a Folder Level:** puts the selected track (and anything inside it) into the track above it, at the bottom. That track becomes a folder if it wasn't one.
+- All four work on several selected tracks at once, and one Undo puts everything back.
+
+### Region Stem Export Manager (new, Beta)
+- New in M3 Render: exports every selected asset built with an NVK folder item, together with its stems. Each asset gets its own render, and each stem you pick (Music, Water, Magic…) renders over exactly the same stretch of time as its folder item. So every file of an asset is the same length and lines up in the client's session, with leading and trailing silence kept.
+- Pick the stem tracks from dropdowns that show the real track numbers ("Track 37 — Music"). Unnamed tracks are hidden by default. It warns you if one chosen track is inside another, because its sound would then be in both stems.
+- **Export Assets**, **Export Stems** or **Export Assets + Stems**. Choose whether each stem goes through the master (mix bus and reverb returns included) or is just the track's own output.
+- The assets go in your render folder and their stems in a **Stems** folder inside it. You can also give each asset its own folder inside Stems. The render folder is the same Directory Multiple Preset Render uses for the project, so you don't have to enter it twice.
+- **Preview** lists every file before anything renders. Afterwards your render settings, selection and regions are exactly as they were.
+
 ## 0.4.0 · 2026-12-10
 
 ### Markers Generator and Markers Generator with Headers and Spacers

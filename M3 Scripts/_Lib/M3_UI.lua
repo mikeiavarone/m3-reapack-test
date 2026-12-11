@@ -121,96 +121,307 @@ function UI.visible_range(count, row_h, scroll, view_h)
 end
 
 ----------------------------------------------------------------------
--- 2. Tokens: the palette and sizes (dark theme)
+-- 2. Themes: the palette and sizes (M3 Default plus any theme)
 ----------------------------------------------------------------------
+-- A theme is plain data (see UI.DEFAULT_THEME): colors as "RRGGBB" or
+-- "RRGGBBAA" strings, sizes, ImGui style vars, and font "inter" or "system".
+-- UI.theme_tokens turns it into the token table T. Colors a theme leaves out
+-- come from M3 Default (base colors) or are worked out from its own base colors
+-- (hover, active and soft variants). Every widget reads T and UI.size when it
+-- draws, so UI.set_theme restyles a window from the next frame.
+
+--- Base colors, in editor order: { key, label, group }.
+UI.THEME_BASE_COLORS = {
+  { "bg", "Window", "Surfaces" },          { "topbar", "Top bar", "Surfaces" },
+  { "panel", "Panels and lists", "Surfaces" }, { "frame", "Controls", "Surfaces" },
+  { "raised", "Selected segment", "Surfaces" }, { "border", "Borders", "Surfaces" },
+  { "divider", "Row lines", "Surfaces" },
+  { "text", "Text", "Text" },              { "text_dim", "Dim text", "Text" },
+  { "text_faint", "Faint text", "Text" },
+  { "accent", "Accent", "Accent and status" }, { "on_accent", "Text on accent", "Accent and status" },
+  { "danger", "Danger", "Accent and status" }, { "ok", "Success", "Accent and status" },
+  { "on_ok", "Text on success", "Accent and status" }, { "warn", "Warning", "Accent and status" },
+  { "error", "Error", "Accent and status" },
+}
+
+--- Fine-tuning colors: worked out from the base colors unless a theme sets them.
+--- { key, label, derive(T) }.
+UI.THEME_DERIVED_COLORS = {
+  { "frame_hover", "Controls (hover)", function(t) return UI.mix(t.frame, t.text, 0.06) end },
+  { "frame_active", "Controls (pressed)", function(t) return UI.mix(t.frame, t.text, 0.12) end },
+  { "accent_hover", "Accent (hover)", function(t) return UI.lighten(t.accent, 0.15) end },
+  { "accent_active", "Accent (pressed)", function(t) return UI.darken(t.accent, 0.15) end },
+  { "accent_soft", "Accent (soft)", function(t) return UI.alpha(t.accent, 0.22) end },
+  { "danger_hover", "Danger (hover)", function(t) return UI.lighten(t.danger, 0.12) end },
+  { "danger_active", "Danger (pressed)", function(t) return UI.darken(t.danger, 0.12) end },
+  { "ok_hover", "Success (hover)", function(t) return UI.lighten(t.ok, 0.15) end },
+  { "ok_active", "Success (pressed)", function(t) return UI.darken(t.ok, 0.15) end },
+  { "track", "Segmented control track", function(t) return t.frame end },
+  { "popup", "Popups and menus", function(t) return t.panel end },
+  { "scroll", "Scrollbar", function(t) return UI.mix(t.bg, t.text, 0.15) end },
+  { "scroll_hover", "Scrollbar (hover)", function(t) return UI.mix(t.bg, t.text, 0.22) end },
+  { "scroll_active", "Scrollbar (dragged)", function(t) return UI.mix(t.bg, t.text, 0.3) end },
+  { "selection", "Text selection", function(t) return UI.alpha(t.accent, 0.35) end },
+  { "row_alt", "Alternate table rows", function(t) return UI.alpha(t.text, 0.02) end },
+  { "swatch_edge", "Swatch outline", function(t) return UI.alpha(t.text, 0.14) end },
+  { "modal_dim", "Behind popups", function() return UI.hex("000000", 0.55) end },
+}
+
+--- Sizes a theme can set: { key, label, min, max }.
+UI.THEME_SIZES = {
+  { "font", "Text size", 10, 18 },  { "small", "Small text", 8, 15 },
+  { "tiny", "Tag text", 8, 13 },    { "title", "Title size", 11, 20 },
+  { "topbar_h", "Top bar height", 28, 56 }, { "row_h", "List row height", 20, 40 },
+  { "rounding", "Drawn-shape rounding", 0, 16 },
+}
+
+--- M3 Default: the original M3 Tools look. Every other theme starts from it.
+UI.DEFAULT_THEME = {
+  id = "m3", name = "M3 Default", font = "inter",
+  colors = {
+    bg = "1B1C1F", topbar = "161719", panel = "222327", frame = "2B2C31",
+    raised = "45474F", border = "303136", divider = "2A2B30",
+    text = "E4E5E8", text_dim = "9A9CA3", text_faint = "62646B",
+    accent = "0F80FF", on_accent = "FFFFFF", danger = "B3323F",
+    ok = "4CC38A", on_ok = "10241A", warn = "E8A33D", error = "FF6B6B",
+    frame_hover = "34363C", frame_active = "3D3F46", popup = "232428",
+    scroll = "3A3C42", scroll_hover = "4A4C53", scroll_active = "575A62",
+    row_alt = "FFFFFF05", swatch_edge = "FFFFFF24", modal_dim = "0000008C",
+  },
+  sizes = { font = 13, small = 11, tiny = 10, title = 14, topbar_h = 38, row_h = 28, rounding = 4 },
+  vars = {
+    WindowPadding = { 12, 10 }, FramePadding = { 8, 5 }, ItemSpacing = { 8, 6 },
+    ItemInnerSpacing = { 6, 4 }, CellPadding = { 6, 4 }, IndentSpacing = 14,
+    WindowRounding = 6, ChildRounding = 6, FrameRounding = 4, PopupRounding = 6,
+    GrabRounding = 3, TabRounding = 4, ScrollbarRounding = 4, ScrollbarSize = 8,
+    GrabMinSize = 10, WindowBorderSize = 0, ChildBorderSize = 0, FrameBorderSize = 0,
+    PopupBorderSize = 1, TabBorderSize = 0, TabBarBorderSize = 0,
+    TabBarOverlineSize = 2, SeparatorTextBorderSize = 1,
+  },
+}
+
+--- Style vars in push order: { name, two_values }.
+UI.THEME_VAR_ORDER = {
+  { "WindowPadding", true }, { "FramePadding", true }, { "ItemSpacing", true },
+  { "ItemInnerSpacing", true }, { "CellPadding", true }, { "IndentSpacing" },
+  { "WindowRounding" }, { "ChildRounding" }, { "FrameRounding" }, { "PopupRounding" },
+  { "GrabRounding" }, { "TabRounding" }, { "ScrollbarRounding" }, { "ScrollbarSize" },
+  { "GrabMinSize" }, { "WindowBorderSize" }, { "ChildBorderSize" }, { "FrameBorderSize" },
+  { "PopupBorderSize" }, { "TabBorderSize" }, { "TabBarBorderSize" },
+  { "TabBarOverlineSize" }, { "SeparatorTextBorderSize" },
+}
+
+--- "RRGGBB" or "RRGGBBAA" -> 0xRRGGBBAA, or nil.
+function UI.parse_color(s)
+  s = tostring(s or ""):gsub("^#", "")
+  if s:match("^%x%x%x%x%x%x$") then return UI.hex(s) end
+  if s:match("^%x%x%x%x%x%x%x%x$") then return tonumber(s, 16) end
+end
+
+--- 0xRRGGBBAA -> "RRGGBB" (opaque) or "RRGGBBAA".
+function UI.color_string(c)
+  if c & 255 == 255 then return ("%06X"):format(c >> 8) end
+  return ("%08X"):format(c)
+end
+
+--- The full token table for a theme.
+function UI.theme_tokens(theme)
+  local colors = (theme and theme.colors) or {}
+  local base = UI.DEFAULT_THEME.colors
+  local t = {}
+  for _, b in ipairs(UI.THEME_BASE_COLORS) do
+    t[b[1]] = UI.parse_color(colors[b[1]]) or UI.parse_color(base[b[1]])
+  end
+  for _, d in ipairs(UI.THEME_DERIVED_COLORS) do
+    t[d[1]] = UI.parse_color(colors[d[1]]) or d[3](t)
+  end
+  return t
+end
+
+--- Sizes for a theme, whole numbers within each size's range.
+function UI.theme_sizes(theme)
+  local out = {}
+  for _, s in ipairs(UI.THEME_SIZES) do
+    local v = tonumber(theme and theme.sizes and theme.sizes[s[1]])
+    if v then v = clamp(floor(v + 0.5), s[3], s[4]) end
+    out[s[1]] = v or UI.DEFAULT_THEME.sizes[s[1]]
+  end
+  return out
+end
+
+--- Every color the theme sets: { Col name without the prefix, color }.
+function UI.build_theme_colors(t)
+  return {
+    { "WindowBg", t.bg },            { "ChildBg", 0 },
+    { "PopupBg", t.popup },          { "Border", t.border },
+    { "BorderShadow", 0 },
+    { "Text", t.text },              { "TextDisabled", t.text_faint },
+    { "FrameBg", t.frame },          { "FrameBgHovered", t.frame_hover },
+    { "FrameBgActive", t.frame_active },
+    { "Button", t.frame },           { "ButtonHovered", t.frame_hover },
+    { "ButtonActive", t.frame_active },
+    { "Header", t.frame },           { "HeaderHovered", t.frame_hover },
+    { "HeaderActive", t.frame_active },
+    { "CheckMark", t.on_accent },
+    { "SliderGrab", t.accent },      { "SliderGrabActive", t.accent_hover },
+    { "Separator", t.divider },      { "SeparatorHovered", t.accent_soft },
+    { "SeparatorActive", t.accent },
+    { "ScrollbarBg", 0 },            { "ScrollbarGrab", t.scroll },
+    { "ScrollbarGrabHovered", t.scroll_hover },
+    { "ScrollbarGrabActive", t.scroll_active },
+    { "ResizeGrip", 0 },             { "ResizeGripHovered", t.accent_soft },
+    { "ResizeGripActive", t.accent },
+    { "Tab", 0 },                    { "TabHovered", t.frame_hover },
+    { "TabSelected", t.frame },      { "TabSelectedOverline", t.accent },
+    { "TabDimmed", 0 },              { "TabDimmedSelected", t.frame },
+    { "TabDimmedSelectedOverline", t.accent },
+    { "TitleBg", t.topbar },         { "TitleBgActive", t.topbar },
+    { "TitleBgCollapsed", t.topbar },
+    { "TextSelectedBg", t.selection },
+    { "NavCursor", t.accent },       { "DragDropTarget", t.accent },
+    { "ModalWindowDimBg", t.modal_dim },
+    { "TableHeaderBg", t.panel },    { "TableBorderLight", t.divider },
+    { "TableBorderStrong", t.border },
+    { "TableRowBg", 0 },             { "TableRowBgAlt", t.row_alt },
+    { "PlotHistogram", t.accent },   { "TextLink", t.accent_hover },
+    { "InputTextCursor", t.accent_hover },
+  }
+end
+
+--- Every style var the theme sets: { name, x [, y] }. Bad values fall back.
+function UI.build_theme_vars(theme)
+  local vars, def = (theme and theme.vars) or {}, UI.DEFAULT_THEME.vars
+  local out = {}
+  for _, o in ipairs(UI.THEME_VAR_ORDER) do
+    local name, two = o[1], o[2]
+    local v, d = vars[name], def[name]
+    if two then
+      local x = type(v) == "table" and tonumber(v[1])
+      local y = type(v) == "table" and tonumber(v[2])
+      if x and y then out[#out + 1] = { name, clamp(x, 0, 40), clamp(y, 0, 40) }
+      else out[#out + 1] = { name, d[1], d[2] } end
+    else
+      local x = tonumber(v)
+      out[#out + 1] = { name, x and clamp(x, 0, 40) or d }
+    end
+  end
+  return out
+end
+
+--- A copy of a theme (colors, sizes and vars copied too).
+function UI.copy_theme(theme)
+  local c = { id = theme.id, name = theme.name, font = theme.font, colors = {}, sizes = {}, vars = {} }
+  for k, v in pairs(theme.colors or {}) do c.colors[k] = v end
+  for k, v in pairs(theme.sizes or {}) do c.sizes[k] = v end
+  for k, v in pairs(theme.vars or {}) do
+    c.vars[k] = type(v) == "table" and { v[1], v[2] } or v
+  end
+  return c
+end
+
+local function clean_name(name)
+  return (tostring(name or ""):gsub("[;|=\r\n]", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+UI.clean_theme_name = clean_name
+
+--- One line: "name=..;font=..;c.bg=1B1C1F;s.font=13;v.FramePadding=8,5".
+--- Names lose ; | = and line breaks. Keys are sorted so the text is stable.
+function UI.serialize_theme(theme)
+  local parts = { "name=" .. clean_name(theme.name), "font=" .. (theme.font == "system" and "system" or "inter") }
+  local function add(prefix, tbl, fmt)
+    local keys = {}
+    for k in pairs(tbl or {}) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+      local v = fmt(tbl[k])
+      if v then parts[#parts + 1] = prefix .. k .. "=" .. v end
+    end
+  end
+  add("c.", theme.colors, function(v) local c = UI.parse_color(v) return c and UI.color_string(c) end)
+  add("s.", theme.sizes, function(v) return tonumber(v) and tostring(floor(tonumber(v) + 0.5)) end)
+  add("v.", theme.vars, function(v)
+    if type(v) == "table" then
+      if tonumber(v[1]) and tonumber(v[2]) then return ("%g,%g"):format(v[1], v[2]) end
+    elseif tonumber(v) then return ("%g"):format(v) end
+  end)
+  return table.concat(parts, ";")
+end
+
+--- The reverse of UI.serialize_theme. Unknown keys and bad values are dropped.
+--- Returns nil for text that isn't a theme.
+function UI.parse_theme(text)
+  if type(text) ~= "string" or not text:match("^name=") then return nil end
+  local known, two = {}, {}
+  for _, b in ipairs(UI.THEME_BASE_COLORS) do known["c." .. b[1]] = true end
+  for _, d in ipairs(UI.THEME_DERIVED_COLORS) do known["c." .. d[1]] = true end
+  for _, s in ipairs(UI.THEME_SIZES) do known["s." .. s[1]] = true end
+  for _, o in ipairs(UI.THEME_VAR_ORDER) do known["v." .. o[1]] = true; two[o[1]] = o[2] end
+  local theme = { name = "", font = "inter", colors = {}, sizes = {}, vars = {} }
+  for part in (text .. ";"):gmatch("([^;]*);") do
+    local k, v = part:match("^([^=]+)=(.*)$")
+    if k == "name" then theme.name = clean_name(v)
+    elseif k == "font" then theme.font = (v == "system") and "system" or "inter"
+    elseif k and known[k] then
+      local kind, key = k:sub(1, 1), k:sub(3)
+      if kind == "c" and UI.parse_color(v) then theme.colors[key] = UI.color_string(UI.parse_color(v))
+      elseif kind == "s" and tonumber(v) then theme.sizes[key] = tonumber(v)
+      elseif kind == "v" then
+        if two[key] then
+          local x, y = v:match("^([%d.]+),([%d.]+)$")
+          if x then theme.vars[key] = { tonumber(x), tonumber(y) } end
+        elseif tonumber(v) then theme.vars[key] = tonumber(v) end
+      end
+    end
+  end
+  return theme
+end
+
+--- Lua source for a theme, ready to paste into _Lib/M3_Themes.lua.
+function UI.theme_lua(theme, id)
+  local lines = { "{", ('  id = %q, name = %q, font = %q,'):format(id or theme.id or "custom",
+    clean_name(theme.name), theme.font == "system" and "system" or "inter") }
+  local function block(label, tbl, fmt)
+    local keys = {}
+    for k in pairs(tbl or {}) do keys[#keys + 1] = k end
+    table.sort(keys)
+    lines[#lines + 1] = "  " .. label .. " = {"
+    for _, k in ipairs(keys) do
+      local v = fmt(tbl[k])
+      if v then lines[#lines + 1] = ("    %s = %s,"):format(k, v) end
+    end
+    lines[#lines + 1] = "  },"
+  end
+  block("colors", theme.colors, function(v) local c = UI.parse_color(v) return c and ('"%s"'):format(UI.color_string(c)) end)
+  block("sizes", theme.sizes, function(v) return tonumber(v) and tostring(floor(tonumber(v) + 0.5)) end)
+  block("vars", theme.vars, function(v)
+    if type(v) == "table" then return ("{ %g, %g }"):format(v[1], v[2]) end
+    return tonumber(v) and ("%g"):format(v)
+  end)
+  lines[#lines + 1] = "},"
+  return table.concat(lines, "\n")
+end
+
 local T = {}
-T.bg            = UI.hex("1B1C1F")   -- window body
-T.topbar        = UI.hex("161719")   -- our title bar
-T.panel         = UI.hex("222327")   -- side panels, lists
-T.frame         = UI.hex("2B2C31")   -- inputs, sliders, buttons
-T.frame_hover   = UI.hex("34363C")
-T.frame_active  = UI.hex("3D3F46")
-T.raised        = UI.hex("45474F")   -- selected segment
-T.border        = UI.hex("303136")
-T.divider       = UI.hex("2A2B30")   -- row lines
-T.text          = UI.hex("E4E5E8")
-T.text_dim      = UI.hex("9A9CA3")
-T.text_faint    = UI.hex("62646B")
-T.accent        = UI.hex("0F80FF")   -- M3 aqua
-T.accent_hover  = UI.lighten(T.accent, 0.15)
-T.accent_active = UI.darken(T.accent, 0.15)
-T.accent_soft   = UI.alpha(T.accent, 0.22)
-T.on_accent     = UI.hex("FFFFFF")
-T.danger        = UI.hex("B3323F")   -- cayenne family, lifted to read on dark
-T.danger_hover  = UI.lighten(T.danger, 0.12)
-T.danger_active = UI.darken(T.danger, 0.12)
-T.ok            = UI.hex("4CC38A")
-T.warn          = UI.hex("E8A33D")
-T.error         = UI.hex("FF6B6B")
 UI.tokens = T
+UI.size = {}
+UI.current_theme = UI.DEFAULT_THEME
 
-UI.size = {
-  font = 13,         -- body text
-  small = 11,        -- section labels, summaries
-  tiny = 10,         -- tag pills
-  title = 14,        -- top bar
-  topbar_h = 38,
-  row_h = 28,        -- list rows
-  rounding = 4,
-}
+--- Applies a theme to this script's windows from the next frame: fills T and
+--- UI.size in place (scripts keep their references) and rebuilds the lists.
+--- Fonts switch too (see UI.attach).
+function UI.set_theme(theme)
+  theme = theme or UI.DEFAULT_THEME
+  local t = UI.theme_tokens(theme)
+  for k in pairs(T) do T[k] = nil end
+  for k, v in pairs(t) do T[k] = v end
+  for k, v in pairs(UI.theme_sizes(theme)) do UI.size[k] = v end
+  UI.THEME_COLORS = UI.build_theme_colors(T)
+  UI.THEME_VARS = UI.build_theme_vars(theme)
+  UI.current_theme = theme
+  if UI.use_font_set then UI.use_font_set(theme.font) end
+end
 
---- Every color the theme sets. Names are ImGui Col_* without the prefix.
-UI.THEME_COLORS = {
-  { "WindowBg", T.bg },            { "ChildBg", 0 },
-  { "PopupBg", UI.hex("232428") }, { "Border", T.border },
-  { "BorderShadow", 0 },
-  { "Text", T.text },              { "TextDisabled", T.text_faint },
-  { "FrameBg", T.frame },          { "FrameBgHovered", T.frame_hover },
-  { "FrameBgActive", T.frame_active },
-  { "Button", T.frame },           { "ButtonHovered", T.frame_hover },
-  { "ButtonActive", T.frame_active },
-  { "Header", T.frame },           { "HeaderHovered", T.frame_hover },
-  { "HeaderActive", T.frame_active },
-  { "CheckMark", T.on_accent },
-  { "SliderGrab", T.accent },      { "SliderGrabActive", T.accent_hover },
-  { "Separator", T.divider },      { "SeparatorHovered", T.accent_soft },
-  { "SeparatorActive", T.accent },
-  { "ScrollbarBg", 0 },            { "ScrollbarGrab", UI.hex("3A3C42") },
-  { "ScrollbarGrabHovered", UI.hex("4A4C53") },
-  { "ScrollbarGrabActive", UI.hex("575A62") },
-  { "ResizeGrip", 0 },             { "ResizeGripHovered", T.accent_soft },
-  { "ResizeGripActive", T.accent },
-  { "Tab", 0 },                    { "TabHovered", T.frame_hover },
-  { "TabSelected", T.frame },      { "TabSelectedOverline", T.accent },
-  { "TabDimmed", 0 },              { "TabDimmedSelected", T.frame },
-  { "TabDimmedSelectedOverline", T.accent },
-  { "TitleBg", T.topbar },         { "TitleBgActive", T.topbar },
-  { "TitleBgCollapsed", T.topbar },
-  { "TextSelectedBg", UI.alpha(T.accent, 0.35) },
-  { "NavCursor", T.accent },       { "DragDropTarget", T.accent },
-  { "ModalWindowDimBg", UI.hex("000000", 0.55) },
-  { "TableHeaderBg", T.panel },    { "TableBorderLight", T.divider },
-  { "TableBorderStrong", T.border },
-  { "TableRowBg", 0 },             { "TableRowBgAlt", UI.hex("FFFFFF", 0.02) },
-  { "PlotHistogram", T.accent },   { "TextLink", T.accent_hover },
-  { "InputTextCursor", T.accent_hover },
-}
-
---- Every style var the theme sets: { name, x [, y] }.
-UI.THEME_VARS = {
-  { "WindowPadding", 12, 10 },   { "FramePadding", 8, 5 },
-  { "ItemSpacing", 8, 6 },       { "ItemInnerSpacing", 6, 4 },
-  { "CellPadding", 6, 4 },       { "IndentSpacing", 14 },
-  { "WindowRounding", 6 },       { "ChildRounding", 6 },
-  { "FrameRounding", 4 },        { "PopupRounding", 6 },
-  { "GrabRounding", 3 },         { "TabRounding", 4 },
-  { "ScrollbarRounding", 4 },    { "ScrollbarSize", 8 },
-  { "GrabMinSize", 10 },
-  { "WindowBorderSize", 0 },     { "ChildBorderSize", 0 },
-  { "FrameBorderSize", 0 },      { "PopupBorderSize", 1 },
-  { "TabBorderSize", 0 },        { "TabBarBorderSize", 0 },
-  { "TabBarOverlineSize", 2 },   { "SeparatorTextBorderSize", 1 },
-}
+UI.set_theme(UI.DEFAULT_THEME)
 
 ----------------------------------------------------------------------
 -- 3. Setup: fonts and theme
@@ -247,11 +458,44 @@ local function open_feedback(source)
   end
 end
 
+-- Font sets: "inter" (bundled) and "system" (the OS interface font, loaded
+-- the first time a theme asks for it). UI.fonts always holds the active set.
+local font_sets, attached_ctxs = {}, {}
+
+local function load_system_fonts()
+  local set = {}
+  for _, kind in ipairs({ "regular", "bold" }) do
+    local ok, f = pcall(ImGui.CreateFont, "sans-serif", kind == "bold" and ImGui.FontFlags_Bold or nil)
+    if ok and f then
+      for _, c in ipairs(attached_ctxs) do ImGui.Attach(c, f) end
+      set[kind] = f
+    end
+  end
+  return set
+end
+
+--- Switches UI.fonts to a font set ("inter" or "system"). Needs UI.attach first;
+--- before that it only remembers the choice.
+function UI.use_font_set(kind)
+  UI.font_kind = kind == "system" and "system" or "inter"
+  if not ImGui or not font_sets.inter then return end
+  if UI.font_kind == "system" and not font_sets.system then font_sets.system = load_system_fonts() end
+  local set = font_sets[UI.font_kind] or font_sets.inter
+  UI.fonts.regular = set.regular or font_sets.inter.regular
+  UI.fonts.bold = set.bold or font_sets.inter.bold
+end
+
 --- Once per context, right after CreateContext: remembers the ImGui module,
---- loads Inter (falls back to the system sans-serif when a file is missing).
+--- loads Inter (falls back to the system sans-serif when a file is missing),
+--- and applies the suite theme chosen in M3 Hub > Script Window Themes.
 function UI.attach(ctx, imgui_module)
+  if imgui_module ~= ImGui then attached_ctxs = {} end
   ImGui = imgui_module
   UI.ImGui = imgui_module
+  local known = false
+  for _, c in ipairs(attached_ctxs) do if c == ctx then known = true end end
+  if not known then attached_ctxs[#attached_ctxs + 1] = ctx end
+  font_sets.system = nil
   for kind, file in pairs(UI.FONT_FILES) do
     local path = UI.FONT_DIR .. file
     local font
@@ -269,12 +513,51 @@ function UI.attach(ctx, imgui_module)
       UI.fonts[kind] = font
     end
   end
+  font_sets.inter = { regular = UI.fonts.regular, bold = UI.fonts.bold }
+  UI.sync_suite_theme(true)
+  if UI.font_kind == "system" then UI.use_font_set("system") end
+end
+
+----------------------------------------------------------------------
+-- The suite theme: one theme for every M3 window on this computer, set in
+-- M3 Hub > Script Window Themes. ExtState M3_UI/theme holds it serialized (empty = M3
+-- Default). Each window checks it twice a second, so a change shows live.
+----------------------------------------------------------------------
+UI.THEME_SECTION, UI.THEME_KEY = "M3_UI", "theme"
+UI.follow_suite_theme = true   -- Script Window Themes turns this off to preview
+local suite_raw, suite_checked = nil, -math.huge
+
+function UI.sync_suite_theme(force)
+  if not UI.follow_suite_theme or type(reaper) ~= "table" or not reaper.GetExtState then return end
+  local now = reaper.time_precise and reaper.time_precise() or os.clock()
+  if not force and now - suite_checked < 0.5 then return end
+  suite_checked = now
+  local raw = reaper.GetExtState(UI.THEME_SECTION, UI.THEME_KEY) or ""
+  if raw == suite_raw then return end
+  suite_raw = raw
+  UI.set_theme(UI.parse_theme(raw) or UI.DEFAULT_THEME)
+end
+
+--- The suite theme (a theme table), or nil for M3 Default.
+function UI.suite_theme()
+  if type(reaper) ~= "table" or not reaper.GetExtState then return nil end
+  return UI.parse_theme(reaper.GetExtState(UI.THEME_SECTION, UI.THEME_KEY))
+end
+
+--- Makes a theme the suite theme (saved on this computer). nil = M3 Default.
+function UI.set_suite_theme(theme)
+  if theme then
+    reaper.SetExtState(UI.THEME_SECTION, UI.THEME_KEY, UI.serialize_theme(theme), true)
+  else
+    reaper.DeleteExtState(UI.THEME_SECTION, UI.THEME_KEY, true)
+  end
 end
 
 local pushed_colors, pushed_vars = 0, 0
 
 --- Call at the start of each frame, before UI.begin_window.
 function UI.push_theme(ctx)
+  UI.sync_suite_theme()
   pushed_colors, pushed_vars = 0, 0
   for _, c in ipairs(UI.THEME_COLORS) do
     local idx = ImGui["Col_" .. c[1]]
@@ -568,11 +851,17 @@ local function draw_topbar(ctx, o)
 
   local updater = o.update_monitor and o.update_monitor()
   if updater then
+    -- Green and bold so it stands out in the dark top bar.
     local label = "Update available"
-    local width = ImGui.CalcTextSize(ctx, label) + 16
+    UI.push_font(ctx, "bold", UI.size.font)
+    local width = ImGui.CalcTextSize(ctx, label) + 20
     bx = bx - width - 4
     ImGui.SetCursorScreenPos(ctx, bx, by)
-    if ImGui.Button(ctx, label, width, bsize) then
+    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameRounding, bsize / 2)
+    local clicked = UI.button(ctx, label, width, bsize, "success")
+    ImGui.PopStyleVar(ctx)
+    UI.pop_font(ctx)
+    if clicked then
       reaper.defer(function()
         local action = loadfile(updater)
         if action then action("from_indicator") end
@@ -707,7 +996,7 @@ function UI.stats(ctx, items)
   for i, it in ipairs(items) do
     if i > 1 then ImGui.SameLine(ctx, nil, gap) end
     local x, y = ImGui.GetCursorScreenPos(ctx)
-    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, T.panel, 6)
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, T.panel, UI.size.rounding + 2)
     draw_text(ctx, dl, "bold", UI.size.font + 4, x + 12, y + 7, T.text, tostring(it[2]), x + w - 6)
     draw_text(ctx, dl, "regular", UI.size.small, x + 12, y + 31, T.text_dim,
       tostring(it[1]):upper(), x + w - 6)
@@ -761,7 +1050,8 @@ function UI.divider(ctx, pad)
   ImGui.Dummy(ctx, 0, pad - 2)
 end
 
---- Button. kind: nil (frame), "primary" (accent), "danger" (red), "ghost" (no fill).
+--- Button. kind: nil (frame), "primary" (accent), "danger" (red), "success"
+--- (green, for good news such as an update), "ghost" (no fill).
 function UI.button(ctx, label, w, h, kind)
   local n = 0
   local function c(idx, col) ImGui.PushStyleColor(ctx, idx, col); n = n + 1 end
@@ -771,6 +1061,9 @@ function UI.button(ctx, label, w, h, kind)
   elseif kind == "danger" then
     c(ImGui.Col_Button, T.danger); c(ImGui.Col_ButtonHovered, T.danger_hover)
     c(ImGui.Col_ButtonActive, T.danger_active); c(ImGui.Col_Text, T.on_accent)
+  elseif kind == "success" then
+    c(ImGui.Col_Button, T.ok); c(ImGui.Col_ButtonHovered, T.ok_hover)
+    c(ImGui.Col_ButtonActive, T.ok_active); c(ImGui.Col_Text, T.on_ok)
   elseif kind == "ghost" then
     c(ImGui.Col_Button, 0); c(ImGui.Col_ButtonHovered, T.frame_hover)
     c(ImGui.Col_ButtonActive, T.frame_active); c(ImGui.Col_Text, T.text_dim)
@@ -856,7 +1149,7 @@ end
 local function draw_swatch(dl, x, y, s, col)
   if col then
     ImGui.DrawList_AddRectFilled(dl, x, y, x + s, y + s, col, 3)
-    ImGui.DrawList_AddRect(dl, x, y, x + s, y + s, UI.hex("FFFFFF", 0.14), 3, 0, 1)
+    ImGui.DrawList_AddRect(dl, x, y, x + s, y + s, T.swatch_edge, 3, 0, 1)
   else
     ImGui.DrawList_AddRect(dl, x, y, x + s, y + s, T.text_faint, 3, 0, 1)
     ImGui.DrawList_AddLine(dl, x + 2, y + s - 2, x + s - 2, y + 2, T.text_faint, 1)
@@ -1031,7 +1324,8 @@ function UI.segmented(ctx, id, options, selected, w, tips)
     total = w
   end
   local dl = ImGui.GetWindowDrawList(ctx)
-  ImGui.DrawList_AddRectFilled(dl, x0, y0, x0 + total, y0 + h, T.frame, 5)
+  local r = UI.size.rounding
+  ImGui.DrawList_AddRectFilled(dl, x0, y0, x0 + total, y0 + h, T.track, r + 1)
   local _, th = UI.text_size(ctx, "Ag", "regular", fs)
   local result, cx = nil, x0
   for i, opt in ipairs(options) do
@@ -1041,7 +1335,7 @@ function UI.segmented(ctx, id, options, selected, w, tips)
     if tips and tips[i] then UI.tip(ctx, tips[i]) end
     local sel = i == selected
     if sel then
-      ImGui.DrawList_AddRectFilled(dl, cx + 2, y0 + 2, cx + widths[i] - 2, y0 + h - 2, T.raised, 4)
+      ImGui.DrawList_AddRectFilled(dl, cx + 2, y0 + 2, cx + widths[i] - 2, y0 + h - 2, T.raised, r)
     end
     local tw = UI.text_size(ctx, opt, "regular", fs)
     draw_text(ctx, dl, "regular", fs, cx + (widths[i] - tw) / 2, y0 + (h - th) / 2,
@@ -1063,10 +1357,10 @@ function UI.nav_item(ctx, id, label, selected, icon)
   local hovered = ImGui.IsItemHovered(ctx)
   local dl = ImGui.GetWindowDrawList(ctx)
   if selected then
-    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, T.frame_hover, 4)
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, T.frame_hover, UI.size.rounding)
     ImGui.DrawList_AddRectFilled(dl, x, y + 4, x + 3, y + h - 4, T.accent, 2)
   elseif hovered then
-    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, UI.alpha(T.frame_hover, 0.5), 4)
+    ImGui.DrawList_AddRectFilled(dl, x, y, x + w, y + h, UI.alpha(T.frame_hover, 0.5), UI.size.rounding)
   end
   local col = (selected or hovered) and T.text or T.text_dim
   local tx = x + 12

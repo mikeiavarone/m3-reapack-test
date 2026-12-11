@@ -4,6 +4,10 @@ local section = "M3ToolsUpdates"
 local bundle_name = "M3 Workflow.lua"
 local bundle_category = "M3 Scripts"
 local timeout_seconds = 5
+-- ReaPack's "Synchronize packages": downloads every enabled repository's list
+-- and installs the updates (pinned packages stay). ReaPack has no supported way
+-- to sync one repository only.
+M.SYNC_COMMAND = "_REAPACK_SYNC"
 
 function M.version_url(index_url)
   if type(index_url) ~= "string" then return nil end
@@ -120,6 +124,14 @@ function M.poll(r, request)
   end
   M.dispose(request)
   return true, latest
+end
+
+-- Starts ReaPack's Synchronize packages. Returns false when that action is missing.
+function M.synchronize(r)
+  local command = r.NamedCommandLookup(M.SYNC_COMMAND)
+  if not command or command == 0 then return false end
+  r.Main_OnCommand(command, 0)
+  return true
 end
 
 -- ReaScripts have separate Lua states. Session ExtState shares results and in-flight checks.

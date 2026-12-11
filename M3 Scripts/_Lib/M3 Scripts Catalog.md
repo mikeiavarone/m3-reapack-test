@@ -73,10 +73,30 @@ Made by the publish step from the full catalog. Do not edit.
 #### M3_Organize_Delete Parent Track MIDI Item if Children Tracks are Empty
 - **What it does:** for each selected folder track, deletes every item on it that has no item under it in time on any child track. Non-folder tracks are skipped. A message box reports how many items were deleted.
 
+#### M3_Organize_Add Child Track to Selected Track
+- **Status:** Beta
+- **What it does:** adds a new, unnamed track inside each selected track, as its last child. A track that isn't a folder becomes one, with the new track as its only child. The new tracks end up selected. One undo point.
+
+#### M3_Organize_Add Child Track to Selected Track with Parent Color
+- **Status:** Beta
+- **What it does:** the same as Add Child Track to Selected Track, but the new track takes its parent's color instead of the default new-track color. A parent with no color of its own leaves the new track with REAPER's default.
+
+#### M3_Organize_Move Selected Tracks Up a Folder Level
+- **Status:** Beta
+- **What it does:** moves each selected track, with its children, out of its folder to just after that folder, one level up. A subfolder becomes a folder of its own. The last child of a folder only changes level and doesn't move. Top-level tracks stay put. With several tracks selected they keep their order. One undo point, none when nothing can move.
+
+#### M3_Organize_Move Selected Tracks Down a Folder Level
+- **Status:** Beta
+- **What it does:** moves each selected track, with its children, into the track above it at the same level, as its last child. That track becomes a folder if it wasn't. No track changes position. The first track of a folder (or of the project) stays put. One undo point, none when nothing can move.
+
 ### Render
 
 #### M3_Render_Multiple Preset Render
 - **What it does:** renders the project several times in a row. Each job has its own render preset, taken from the presets saved in REAPER's Render window, and its own folder. For example, job 1 renders the video to `Bounced Files/Video` and job 2 the stereo WAV to `Bounced Files/Audio`.
+
+#### M3_Render_Region Stem Export Manager
+- **Status:** Beta
+- **What it does:** exports each asset built with an NVK folder item, and its stems. Select the folder items and pick the stem tracks. Each asset gets its own full render (the master over exactly that folder item's range), and each of its stems renders over the same range, so all of an asset's files are the same length and line up (leading and trailing silence kept). There is no whole-session mixdown. Buttons: **Export Assets**, **Export Stems** and **Export Assets + Stems**.
 
 ### Focus
 
@@ -135,11 +155,15 @@ Made by the publish step from the full catalog. Do not edit.
 
 #### M3_Hub_Check for Updates
 
-- **What it does:** Compares the installed M3 Tools ReaPack bundle with its latest stable version and explains how to update in ReaPack. Can snooze or turn off the "Update available" button that M3 windows show in their title bar.
+- **What it does:** Compares the installed M3 Tools ReaPack bundle with its latest stable version. **Update Now** (green) runs ReaPack's Synchronize packages, which downloads the repository lists and installs the update (and any other ReaPack updates; pinned packages stay), then says when the new version is in. Can snooze or turn off the "Update available" button that M3 windows show in their title bar; that button is green and bold so it stands out.
 
 #### M3_Hub_Send Feedback
 
 - **What it does:** Sends a bug report, idea, or general feedback to M3 Workflow through Formspree. A message is required; the subject and reply email are optional. Bug reports also include the REAPER version and OS shown in the form.
+
+#### M3_Hub_Script Window Themes
+- **Status:** Beta
+- **What it does:** build and try alternative looks for the M3 windows.
 
 #### M3_Hub_Dev Updates Log
 

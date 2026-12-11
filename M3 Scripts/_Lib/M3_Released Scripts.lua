@@ -6,6 +6,7 @@
 -- 2026-12-07: Pitch Mode Menu and Clean Up Old Scripts, for 0.2.0.
 -- 2026-12-08: Pitch Mode Menu Dropdown, for 0.3.0.
 -- 2026-12-10: Floating Notes and the Pomodoro Start or Pause, Reset and Skip actions, for 0.4.0.
+-- 2026-12-11: Region Stem Export Manager, the four track folder actions and Script Window Themes, for 0.5.0.
 return {
   "M3 Setup/M3_Setup_Batch Color Markers.lua",
   "M3 Setup/M3_Setup_Create Spaced Markers.lua",
@@ -28,7 +29,12 @@ return {
   "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Continuous Downward.lua",
   "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Loop Within First and Last Item.lua",
   "M3 Organize/M3_Organize_Sort Selected Items By Starting Position Across Tracks - Separate Muted Items Continuous Downward.lua",
+  "M3 Organize/M3_Organize_Add Child Track to Selected Track.lua",
+  "M3 Organize/M3_Organize_Add Child Track to Selected Track with Parent Color.lua",
+  "M3 Organize/M3_Organize_Move Selected Tracks Up a Folder Level.lua",
+  "M3 Organize/M3_Organize_Move Selected Tracks Down a Folder Level.lua",
   "M3 Render/M3_Render_Multiple Preset Render.lua",
+  "M3 Render/M3_Render_Region Stem Export Manager.lua",
   "M3 Focus/M3_Focus_Pomodoro Timer.lua",
   "M3 Focus/M3_Focus_Pomodoro Timer - Start or Pause.lua",
   "M3 Focus/M3_Focus_Pomodoro Timer - Reset.lua",
@@ -44,4 +50,5 @@ return {
   "M3 Hub/M3_Hub_Dev Updates Log.lua",
   "M3 Hub/M3_Hub_Scripts Overview.lua",
   "M3 Hub/M3_Hub_Send Feedback.lua",
+  "M3 Hub/M3_Hub_Script Window Themes.lua",
 }
