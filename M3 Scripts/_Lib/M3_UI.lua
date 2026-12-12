@@ -792,6 +792,27 @@ function UI.set_tooltips(on)
   tips_on = on
 end
 
+--- Docking: one switch for every M3 window (Global Script Settings in M3 Hub).
+--- ExtState M3_UI/allow_docking ("1" = windows may dock; off by default),
+--- re-read at most every half second. A window opened with allow_dock = true
+--- (Piano Roll, which has its own Dock button) can always dock.
+local DOCK_KEY = "allow_docking"
+local dock_allowed, dock_checked = false, -1
+
+function UI.docking_allowed()
+  local now = reaper.time_precise()
+  if now - dock_checked >= 0.5 then
+    dock_checked = now
+    dock_allowed = reaper.GetExtState(TIP_SECTION, DOCK_KEY) == "1"
+  end
+  return dock_allowed
+end
+
+function UI.set_docking_allowed(on)
+  reaper.SetExtState(TIP_SECTION, DOCK_KEY, on and "1" or "0", true)
+  dock_allowed, dock_checked = on, reaper.time_precise()
+end
+
 --- Call right after a control: shows text while it's hovered, if tooltips are on.
 function UI.tip(ctx, text)
   has_tips[ctx] = true
@@ -911,6 +932,7 @@ end
 ---    feedback = false hides the Send Feedback icon in the feedback window itself.
 ---    tips = true shows the tooltips switch (for windows that use UI.tip).
 ---    flags = extra ImGui window flags, e.g. ImGui.WindowFlags_TopMost to pin.
+---    allow_dock = true: may dock even when Global Script Settings has docking off.
 --- Returns visible, open, clicked_icon_id. Call UI.end_window only when visible.
 --- Dragging empty space moves the window; Esc closes it.
 ---
@@ -918,6 +940,7 @@ end
 --- ImGui closes a popup on Esc before begin_window runs, so the same Esc
 --- would close the window too; this remembers the popup it just closed.
 local popup_was_open = setmetatable({}, { __mode = "k" })
+local undock_next = {}   -- [tostring(ctx) .. window id] = true: float it again next frame
 local function any_popup_open(ctx)
   return ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopupId | ImGui.PopupFlags_AnyPopupLevel)
 end
@@ -933,10 +956,20 @@ function UI.begin_window(ctx, o)
   local flags = ImGui.WindowFlags_NoTitleBar | ImGui.WindowFlags_NoCollapse
     | ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse
     | (o.flags or 0)
-  local visible, open = ImGui.Begin(ctx, (o.title or "M3") .. "###" .. (o.id or o.title or "M3"),
-    true, flags)
+  local wid = o.id or o.title or "M3"
+  local dock_key = tostring(ctx) .. wid
+  local no_dock = not o.allow_dock and not UI.docking_allowed()
+  if no_dock then
+    flags = flags | ImGui.WindowFlags_NoDocking
+    if undock_next[dock_key] then
+      ImGui.SetNextWindowDockID(ctx, 0)   -- docked last session: float it again
+      undock_next[dock_key] = nil
+    end
+  end
+  local visible, open = ImGui.Begin(ctx, (o.title or "M3") .. "###" .. wid, true, flags)
   ImGui.PopStyleVar(ctx)
   if not visible then return false, open end
+  if no_dock and ImGui.IsWindowDocked(ctx) then undock_next[dock_key] = true end
 
   local docked = o.report_docked and ImGui.IsWindowDocked(ctx)
   local bar_open, clicked_icon = draw_topbar(ctx, o)
@@ -1051,7 +1084,8 @@ function UI.divider(ctx, pad)
 end
 
 --- Button. kind: nil (frame), "primary" (accent), "danger" (red), "success"
---- (green, for good news such as an update), "ghost" (no fill).
+--- (green, for good news such as an update), "ghost" (no fill), "accent_hover"
+--- (frame, turning accent while the mouse is over it).
 function UI.button(ctx, label, w, h, kind)
   local n = 0
   local function c(idx, col) ImGui.PushStyleColor(ctx, idx, col); n = n + 1 end
@@ -1064,6 +1098,8 @@ function UI.button(ctx, label, w, h, kind)
   elseif kind == "success" then
     c(ImGui.Col_Button, T.ok); c(ImGui.Col_ButtonHovered, T.ok_hover)
     c(ImGui.Col_ButtonActive, T.ok_active); c(ImGui.Col_Text, T.on_ok)
+  elseif kind == "accent_hover" then
+    c(ImGui.Col_ButtonHovered, T.accent); c(ImGui.Col_ButtonActive, T.accent_active)
   elseif kind == "ghost" then
     c(ImGui.Col_Button, 0); c(ImGui.Col_ButtonHovered, T.frame_hover)
     c(ImGui.Col_ButtonActive, T.frame_active); c(ImGui.Col_Text, T.text_dim)
@@ -1099,17 +1135,56 @@ function UI.primary_action(ctx, label, enabled, summary, o)
 end
 
 --- Checkbox whose box fills with the accent when checked.
+--- A checkbox drawn smaller than ImGui's (which is a full frame height
+--- square): the box is UI.CHECKBOX_SCALE of the frame height, centered in a
+--- full-height row, so it lines up with buttons and text on the same line.
+--- Same use as ImGui.Checkbox: returns changed, value. "##" in the label
+--- hides the rest, as in ImGui.
+UI.CHECKBOX_SCALE = 0.7
 function UI.checkbox(ctx, label, value)
-  local n = 0
-  if value then
-    ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, T.accent)
-    ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgHovered, T.accent_hover)
-    ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgActive, T.accent_active)
-    n = 3
+  local h = ImGui.GetFrameHeight(ctx)
+  local box = math.max(10, floor(h * UI.CHECKBOX_SCALE + 0.5))
+  local text = tostring(label):gsub("##.*$", "")
+  local fs = UI.size.font
+  local tw, th = 0, 0
+  if text ~= "" then tw, th = UI.text_size(ctx, text, "regular", fs) end
+  local gap = ImGui.GetStyleVar(ctx, ImGui.StyleVar_ItemInnerSpacing)
+  local x, y = ImGui.GetCursorScreenPos(ctx)
+  local w = box + (text ~= "" and gap + tw or 0)
+  local clicked = ImGui.InvisibleButton(ctx, label, math.max(w, 1), h)
+  local hovered, held = ImGui.IsItemHovered(ctx), ImGui.IsItemActive(ctx)
+  if clicked then value = not value end
+
+  local a = ImGui.GetStyleVar(ctx, ImGui.StyleVar_Alpha)   -- lowered inside BeginDisabled
+  local function c(col) return a < 1 and UI.alpha(col, ((col & 255) / 255) * a) or col end
+  local dl = ImGui.GetWindowDrawList(ctx)
+  local bx, by = x, y + floor((h - box) / 2)
+  local fill
+  if value then fill = held and T.accent_active or hovered and T.accent_hover or T.accent
+  else fill = held and T.frame_active or hovered and T.frame_hover or T.frame end
+  local rounding = math.min(ImGui.GetStyleVar(ctx, ImGui.StyleVar_FrameRounding), box / 3)
+  ImGui.DrawList_AddRectFilled(dl, bx, by, bx + box, by + box, c(fill), rounding)
+  if ImGui.GetStyleVar(ctx, ImGui.StyleVar_FrameBorderSize) > 0 then
+    ImGui.DrawList_AddRect(dl, bx, by, bx + box, by + box, c(T.border), rounding)
   end
-  local changed, v = ImGui.Checkbox(ctx, label, value)
-  if n > 0 then ImGui.PopStyleColor(ctx, n) end
-  return changed, v
+  if value then
+    -- ImGui's check mark shape, sized to the smaller box
+    local pad = math.max(1, floor(box / 6))
+    local sz = box - pad * 2
+    local thick = math.max(sz / 5, 1)
+    sz = sz - thick * 0.5
+    local px, py = bx + pad + thick * 0.25, by + pad + thick * 0.25
+    local third = sz / 3
+    local mx, my = px + third, py + sz - third * 0.5
+    ImGui.DrawList_PathLineTo(dl, mx - third, my - third)
+    ImGui.DrawList_PathLineTo(dl, mx, my)
+    ImGui.DrawList_PathLineTo(dl, mx + third * 2, my - third * 2)
+    ImGui.DrawList_PathStroke(dl, c(T.on_accent), 0, thick)
+  end
+  if text ~= "" then
+    draw_text(ctx, dl, "regular", fs, bx + box + gap, y + (h - th) / 2, c(T.text), text)
+  end
+  return clicked, value
 end
 
 --- Sliders: value centered in a dark field, accent pill handle, label on the

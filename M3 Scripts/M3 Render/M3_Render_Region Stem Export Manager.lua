@@ -260,6 +260,46 @@ function M.has_target(targets, guid)
   return false
 end
 
+--- Track Stem's Bus dropdown: the tracks inside a folder track, in project
+--- order. scope "children": the tracks directly under it (sub-folders
+--- included, each one stem); "leaves": every non-folder track at any depth.
+function M.bus_tracks(tracks, bus_guid, scope)
+  local by = M.index_tracks(tracks)
+  local out = {}
+  for _, t in ipairs(tracks) do
+    if scope == "leaves" then
+      if not M.is_folder(t) then
+        local p = t.parent
+        while p and p ~= bus_guid do p = by[p] and by[p].parent end
+        if p == bus_guid then out[#out + 1] = t.guid end
+      end
+    elseif t.parent == bus_guid then
+      out[#out + 1] = t.guid
+    end
+  end
+  return out
+end
+
+--- The same tracks, in any order.
+function M.same_set(a, b)
+  if #a ~= #b then return false end
+  local in_a = {}
+  for _, g in ipairs(a) do in_a[g] = true end
+  for _, g in ipairs(b) do if not in_a[g] then return false end end
+  return true
+end
+
+--- The tracks of several buses together, in project order, each once.
+function M.buses_tracks(tracks, buses, scope)
+  local want = {}
+  for _, b in ipairs(buses) do
+    for _, g in ipairs(M.bus_tracks(tracks, b, scope)) do want[g] = true end
+  end
+  local out = {}
+  for _, t in ipairs(tracks) do if want[t.guid] then out[#out + 1] = t.guid end end
+  return out
+end
+
 function M.serialize_targets(targets) return table.concat(targets, ";") end
 function M.parse_targets(s)
   local out = {}
@@ -862,7 +902,9 @@ local opts = {
   remove_silent = get_ext("remove_silent", TRACKS and "1" or "0") == "1",
   close_when_done = get_ext("close_when_done", "0") == "1",
   open_when_done = get_ext("open_when_done", "0") == "1",
+  bus_scope = get_ext("bus_scope", "children"),   -- Track Stem's Bus dropdown: "children" | "leaves"
 }
+if opts.bus_scope ~= "leaves" then opts.bus_scope = "children" end
 if opts.engine ~= "matrix" then opts.engine = "bounds" end
 if opts.mode ~= "track" then opts.mode = "master" end
 
@@ -889,6 +931,7 @@ local function toast(text, secs) ui.toast, ui.toast_until = text, reaper.time_pr
 
 -- Per-project state (stem tracks, directory), reloaded when the tab changes.
 local cur_proj, targets, dest = nil, {}, ""
+local buses = {}   -- Track Stem: the buses picked in the Bus rows (project ExtState "buses")
 local tracks, assets, skipped = {}, {}, 0
 local state_count, last_scan = -1, 0
 
@@ -920,6 +963,9 @@ local function scan(proj, force)
     if not TRACKS then
       local _, t = reaper.GetProjExtState(proj, EXT, "targets")
       targets = M.parse_targets(t)
+    else
+      local _, b = reaper.GetProjExtState(proj, EXT, "buses")
+      buses = M.parse_targets(b)
     end
     local _, d = reaper.GetProjExtState(proj, EXT, "dest")
     dest = d or ""
@@ -1388,13 +1434,128 @@ local function draw_assets()
   end
 end
 
+--- Track Stem's Bus dropdown: selects exactly these tracks in REAPER.
+local function select_tracks(proj, guids)
+  local want = {}
+  for _, g in ipairs(guids) do want[g] = true end
+  for _, t in ipairs(tracks) do
+    local tr = M.track_by_guid(proj, t.guid)
+    if tr then reaper.SetTrackSelected(tr, want[t.guid] == true) end
+  end
+  reaper.UpdateArrange()
+  reaper.TrackList_AdjustWindows(false)
+  scan(proj, true)
+end
+
+local SCOPE_LABELS = { "Children", "Every track" }
+local SCOPE_KEYS = { "children", "leaves" }
+local SCOPE_TIPS = {
+  "Selects the tracks directly under the bus. A sub-folder is one stem with everything inside it.",
+  "Selects every track inside the bus at any depth, leaving out the folder tracks themselves:\n"
+    .. "each individual track is one stem.",
+}
+
+local function save_buses()
+  reaper.SetProjExtState(cur_proj, EXT, "buses", M.serialize_targets(buses))
+end
+
+--- Selects the tracks of every bus row (nothing when there are none).
+local function select_buses(proj)
+  select_tracks(proj, M.buses_tracks(tracks, buses, opts.bus_scope))
+end
+
+--- One bus row: a folder-track dropdown and a remove button. Returns "remove" or nil.
+local function draw_bus_row(proj, i, by)
+  local action
+  ImGui.PushID(ctx, "bus" .. i)
+  local t = by[buses[i]]
+  ImGui.SetNextItemWidth(ctx, 360)
+  local shown = t and ("%s  (%d)"):format(M.track_label(t), #M.bus_tracks(tracks, t.guid, opts.bus_scope))
+    or "(deleted track)"
+  if ImGui.BeginCombo(ctx, "##bus", shown, ImGui.ComboFlags_HeightLarge) then
+    local any = false
+    for k, f in ipairs(tracks) do
+      if M.is_folder(f) then
+        any = true
+        ImGui.PushID(ctx, "b" .. k)
+        local taken = f.guid ~= buses[i] and M.has_target(buses, f.guid)
+        if ImGui.Selectable(ctx, ("%s  (%d)"):format(M.track_label(f), #M.bus_tracks(tracks, f.guid, opts.bus_scope)),
+            f.guid == buses[i], taken and ImGui.SelectableFlags_Disabled or 0) and f.guid ~= buses[i] then
+          buses[i] = f.guid
+          save_buses()
+          select_buses(proj)
+        end
+        if f.guid == buses[i] then ImGui.SetItemDefaultFocus(ctx) end
+        ImGui.PopID(ctx)
+      end
+    end
+    if not any then UI.text_faint(ctx, "The project has no folder tracks.") end
+    ImGui.EndCombo(ctx)
+  end
+  ImGui.SameLine(ctx, nil, 8)
+  if UI.icon_button(ctx, "##remove", "close", { tip = "Remove this bus" }) then action = "remove" end
+  if not t then
+    ImGui.SameLine(ctx)
+    ImGui.AlignTextToFramePadding(ctx)
+    UI.text_status(ctx, "deleted from the project", "error")
+  end
+  ImGui.PopID(ctx)
+  return action
+end
+
+local function draw_bus_picker(proj)
+  local by = M.index_tracks(tracks)
+  label_col("Buses")
+  local cur = opts.bus_scope == "leaves" and 2 or 1
+  local s = UI.segmented(ctx, "bus_scope", SCOPE_LABELS, cur, 220, SCOPE_TIPS)
+  if s and s ~= cur then
+    opts.bus_scope = SCOPE_KEYS[s]
+    save_opts()
+    if #buses > 0 then select_buses(proj) end
+  end
+  ImGui.SameLine(ctx, 0, 10)
+  ImGui.AlignTextToFramePadding(ctx)
+  UI.text_faint(ctx, "pick buses to select the tracks inside them")
+  local remove_at
+  for i = 1, #buses do
+    if draw_bus_row(proj, i, by) == "remove" then remove_at = i end
+  end
+  if remove_at then
+    table.remove(buses, remove_at)
+    save_buses()
+    select_buses(proj)
+  end
+  local next_free
+  for _, t in ipairs(tracks) do
+    if M.is_folder(t) and not M.has_target(buses, t.guid) then next_free = t break end
+  end
+  ImGui.BeginDisabled(ctx, next_free == nil)
+  if UI.button(ctx, "+  Add bus", nil, nil, "ghost") then
+    buses[#buses + 1] = next_free.guid
+    save_buses()
+    select_buses(proj)
+  end
+  ImGui.EndDisabled(ctx)
+  UI.tip(ctx, "Adds a bus row. Pick a mix bus or folder track in it to select the tracks inside it.\n"
+    .. "The selected tracks are the stems; you can still change the selection in REAPER.")
+  if #buses > 0 and not M.same_set(M.buses_tracks(tracks, buses, opts.bus_scope), targets) then
+    ImGui.SameLine(ctx, 0, 12)
+    ImGui.AlignTextToFramePadding(ctx)
+    UI.text_faint(ctx, "Selection changed in REAPER \u{00B7}")
+    ImGui.SameLine(ctx, 0, 4)
+    if UI.footer_link(ctx, "Select again") then select_buses(proj) end
+  end
+  ImGui.Dummy(ctx, 0, 2)
+end
+
 --- Track Stem Export Manager: the selected tracks, read-only.
-local function draw_selected_stems()
+local function draw_selected_stems(proj)
   local by = M.index_tracks(tracks)
   fold_heading("stems_open", "Stems", #targets > 0 and plural(#targets, "selected track") or nil)
   if not opts.stems_open then return end
+  draw_bus_picker(proj)
   if #targets == 0 then
-    UI.text_faint(ctx, "Select the tracks to export as stems (each selected track becomes one stem).")
+    UI.text_faint(ctx, "Add a bus above, or select the tracks to export as stems (each selected track becomes one stem).")
     return
   end
   local h = math.min(#targets, 6) * UI.size.row_h + 2
@@ -1501,13 +1662,13 @@ local function draw_footer(proj)
   local gap = 8
   local w = (avail - 2 * gap) / 3
   local buttons = {
-    { "asset", "Export Assets", nil }, { "stems", "Export Stems", nil }, { "both", "Export Assets + Stems", "primary" },
+    { "asset", "Export Assets" }, { "stems", "Export Stems" }, { "both", "Export Assets + Stems" },
   }
   for i, b in ipairs(buttons) do
     if i > 1 then ImGui.SameLine(ctx, 0, gap) end
     local problem = problem_for(proj, b[1])
     ImGui.BeginDisabled(ctx, problem ~= nil)
-    if UI.button(ctx, b[2], w, 36, b[3]) then export_clicked(b[1]) end
+    if UI.button(ctx, b[2], w, 36, "accent_hover") then export_clicked(b[1]) end
     ImGui.EndDisabled(ctx)
     if problem and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenDisabled) then
       ImGui.SetTooltip(ctx, problem)
@@ -1523,6 +1684,11 @@ local function project_label(proj)
   if name == "" then return "Unsaved project" end
   return (name:gsub("%.[Rr][Pp][Pp]$", ""))
 end
+
+-- The file list at the bottom (Output files / Last export) is hidden to keep the
+-- window small; the status line under the buttons reports the result. Set to
+-- true to bring it back.
+local SHOW_FILE_LIST = false
 
 local fit_width, fit_height
 
@@ -1546,9 +1712,9 @@ local function loop()
   if visible then
     ImGui.BeginGroup(ctx)
     draw_assets()
-    if TRACKS then draw_selected_stems() else draw_stems() end
+    if TRACKS then draw_selected_stems(proj) else draw_stems() end
     draw_render(proj)
-    draw_files(proj)
+    if SHOW_FILE_LIST then draw_files(proj) end
     draw_footer(proj)
     ImGui.EndGroup(ctx)
     local _, body_height = ImGui.GetItemRectSize(ctx)

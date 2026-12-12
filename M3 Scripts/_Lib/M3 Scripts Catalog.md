@@ -104,7 +104,7 @@ Made by the publish step from the full catalog. Do not edit.
 
 #### M3_Render_Track Stem Export Manager
 - **Status:** Beta
-- **What it does:** the same as Region Stem Export Manager, for sessions kept under one mix bus: **each track selected in REAPER becomes a stem** (exactly the selection, folder tracks included), instead of a saved list of stem buses. Handy when the client didn't ask for specific stems and every layer track should be its own file. The assets are still the selected NVK folder items, and everything else works the same: both engines, Stem signal, Format, Folder, name patterns, Stems folder, Skip files that are likely silent, Skip the stem when an asset has only one, Close / Open render folder when done, and Preview.
+- **What it does:** the same as Region Stem Export Manager, for sessions kept under one mix bus: **each track selected in REAPER becomes a stem** (exactly the selection, folder tracks included), instead of a saved list of stem buses. Handy when the client didn't ask for specific stems and every layer track should be its own file. The assets are still the selected NVK folder items, and everything else works the same: both engines, Stem signal, Format, Folder, name patterns, Stems folder, Skip files that are likely silent, Skip the stem when an asset has only one, and Close / Open render folder when done.
 
 ### Focus
 
@@ -172,6 +172,10 @@ Made by the publish step from the full catalog. Do not edit.
 #### M3_Hub_Script Window Themes
 - **Status:** Beta
 - **What it does:** build and try alternative looks for the M3 windows.
+
+#### M3_Hub_Global Script Settings
+- **Status:** Beta
+- **What it does:** settings for every M3 script window, in one place.
 
 #### M3_Hub_Dev Updates Log
 

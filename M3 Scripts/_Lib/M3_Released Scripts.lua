@@ -8,6 +8,7 @@
 -- 2026-12-10: Floating Notes and the Pomodoro Start or Pause, Reset and Skip actions, for 0.4.0.
 -- 2026-12-11: Region Stem Export Manager, the four track folder actions and Script Window Themes, for 0.5.0.
 -- 2026-12-11 (after 0.5.2): Track Stem Export Manager.
+-- 2026-12-11 (after 0.5.3): Global Script Settings.
 -- 2026-12-11 (after 0.5.0): "Up a Folder Level" renamed "- Below Parent", and "- Above Parent" added, for the next release.
 return {
   "M3 Setup/M3_Setup_Batch Color Markers.lua",
@@ -55,4 +56,5 @@ return {
   "M3 Hub/M3_Hub_Scripts Overview.lua",
   "M3 Hub/M3_Hub_Send Feedback.lua",
   "M3 Hub/M3_Hub_Script Window Themes.lua",
+  "M3 Hub/M3_Hub_Global Script Settings.lua",
 }

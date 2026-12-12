@@ -900,7 +900,7 @@ local function do_render()
   end
   ui.toast = missing == 0 and ("Done: %s written."):format(plural(written, "file"))
     or ("%s written, %d missing (canceled?)."):format(plural(written, "file"), missing)
-  ui.toast_until = reaper.time_precise() + 6
+  ui.toast_until = reaper.time_precise() + (missing == 0 and 6 or 12)
   if options.open_when_done and written > 0 then
     M.open_folder(M.results_folder(res, active_dest(proj)))
   end
@@ -1408,6 +1408,11 @@ local function project_label(proj)
   return (name:gsub("%.[Rr][Pp][Pp]$", ""))
 end
 
+-- The file list at the bottom (Output files / Last export) is hidden to keep the
+-- window small; the status line under the buttons reports the result. Set to
+-- true to bring it back.
+local SHOW_FILE_LIST = false
+
 local fit_width, fit_height
 
 local function loop()
@@ -1434,7 +1439,7 @@ local function loop()
     draw_destination(proj)
     draw_jobs(proj)
     draw_when_done()
-    draw_files(proj)
+    if SHOW_FILE_LIST then draw_files(proj) end
     draw_footer(proj)
     ImGui.EndGroup(ctx)
     local _, body_height = ImGui.GetItemRectSize(ctx)

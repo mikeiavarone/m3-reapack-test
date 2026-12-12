@@ -63,7 +63,7 @@ local function frame()
   UI.push_font(ctx, "regular", UI.size.font)
   local visible, open, _, docked = UI.begin_window(ctx, {
     id = title, title = "Piano Roll", w = 1000, h = 540,
-    min_w = 540, min_h = 235, fixed = true, esc_closes = false, report_docked = true,
+    min_w = 540, min_h = 235, fixed = true, esc_closes = false, report_docked = true, allow_dock = true,
   })
   if visible then
     if state.target.item then

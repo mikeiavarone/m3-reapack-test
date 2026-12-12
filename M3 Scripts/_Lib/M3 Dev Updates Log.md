@@ -4,6 +4,24 @@ What changed in the M3 scripts, newest first. The Dev Updates Log window in M3 H
 
 How to add an update: put a new `## ` heading at the top, with the date (and the release version, once there is one, like `## 1.2.0 · 2026-12-10`). Under it, a `### ` heading per tool (or `### General`) and one `- ` line per change, written for the people using the tools.
 
+## 0.5.4 · 2026-12-11
+
+### Region Stem Export Manager and Track Stem Export Manager
+- The three export buttons now look alike, with none of them highlighted in blue. A button turns blue while your mouse is over it.
+
+### Track Stem Export Manager
+- New **Buses** rows above the Stems list: click **+ Add bus** and pick a mix bus or folder track (like "Track 54 — Mix Bus"), as many as you need, and it selects the tracks inside them for you, ready to export. Choose **Children** for just the tracks directly under each bus, or **Every track** for every individual layer inside, sub-folders included. The buses are saved with the project. If you change the selection by hand, **Select again** puts the buses' tracks back. All the other options, like skipping and removing silent stems, work as before.
+
+### Multiple Preset Render, Region Stem Export Manager and Track Stem Export Manager
+- The file list at the bottom (Check Output Files / Preview, and Last render / Last export) is gone, so the windows take less space. The line under the buttons still tells you how many files were written, skipped or missing.
+
+### All M3 windows
+- Checkboxes are a bit smaller, so they sit more neatly next to their labels and the rest of each row. Project Health Monitor's checkboxes now match the others.
+
+### Global Script Settings (new, Beta)
+- New in M3 Hub: **Global Script Settings**, for settings that apply to every M3 window.
+- M3 windows no longer dock: any you had docked float again. If you want docking back, tick **Allow docking script windows** there. Piano Roll's own Dock button still works.
+
 ## 0.5.3 · 2026-12-11
 
 ### Track Stem Export Manager (new, Beta)

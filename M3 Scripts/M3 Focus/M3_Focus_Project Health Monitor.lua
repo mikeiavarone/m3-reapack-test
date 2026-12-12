@@ -291,8 +291,8 @@ local function draw(proj, file)
   local current = M.is_current(report, proj, file)
   if not current then ImGui.TextWrapped(ctx, "Project changed. Updating…") end
   local _
-  _, flags.external = ImGui.Checkbox(ctx, "Show external media", flags.external)
-  _, flags.region = ImGui.Checkbox(ctx, "Show duplicate region names", flags.region)
+  _, flags.external = UI.checkbox(ctx, "Show external media", flags.external)
+  _, flags.region = UI.checkbox(ctx, "Show duplicate region names", flags.region)
 
   local found = false
   for _, level in ipairs(levels) do
